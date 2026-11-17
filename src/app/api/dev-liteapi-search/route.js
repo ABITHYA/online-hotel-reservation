@@ -165,6 +165,12 @@ if (testCase === "details") {
       const rooms = Number(params.get("rooms") || 1);
       const children = (params.get("children") || "").split(",").filter(Boolean).map(Number);
       const mapping = params.get("mapping") === "1";
+const startOffset = Number(params.get("start") || 30);
+const nights = Number(params.get("nights") || 2);
+const adultsParam = Number(params.get("adults") || 2);
+if (!Number.isInteger(startOffset) || startOffset < 1 || startOffset > 330) return bad("start must be 1 to 330");
+if (!Number.isInteger(nights) || nights < 1 || nights > 14) return bad("nights must be 1 to 14");
+if (!Number.isInteger(adultsParam) || adultsParam < 1 || adultsParam > 4) return bad("adults must be 1 to 4");
 
       if (!/^[\w-]{1,64}$/.test(hotelId)) return bad("hotelId is missing or malformed");
       if (!Number.isInteger(rooms) || rooms < 1 || rooms > 4) return bad("rooms must be 1 to 4");
@@ -172,11 +178,11 @@ if (testCase === "details") {
         return bad("children must be up to 4 comma-separated ages, 0 to 17");
       }
 
-      const occupancy = { adults: 2, ...(children.length ? { children } : {}) };
+      const occupancy = { adults: adultsParam, ...(children.length ? { children } : {}) };
       const body = {
         hotelIds: [hotelId],
-        checkin: isoDate(30),
-        checkout: isoDate(32),
+checkin: isoDate(startOffset),
+checkout: isoDate(startOffset + nights),
         currency: "INR",
         guestNationality: "IN",
         occupancies: Array.from({ length: rooms }, () => occupancy),
@@ -195,6 +201,7 @@ if (testCase === "details") {
         hotelsInData: Array.isArray(data.data) ? data.data.length : null,
         entryKeys: entry ? Object.keys(entry) : null,
         roomTypesCount: entry?.roomTypes?.length ?? null,
+        ...(params.get("raw") === "1" ? { allRoomTypes: entry?.roomTypes ?? [] } : {}),
         firstRoomTypes: (entry?.roomTypes ?? []).slice(0, 2).map((rt) => ({
           ...rt,
           rates: Array.isArray(rt?.rates) ? rt.rates.slice(0, 2) : rt?.rates,
