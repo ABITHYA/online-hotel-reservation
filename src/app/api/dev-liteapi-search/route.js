@@ -24,9 +24,44 @@ function summarize(data) {
   return out;
 }
 
+
 function bad(message) {
-  return Response.json({ success: false, error: message }, { status: 400 });
+  return Response.json(
+    { success: false, error: { code: "BAD_REQUEST", message } },
+    { status: 400 }
+  );
 }
+
+// Describes every field of an object so we can see the real shape without dumping everything
+function describeObject(obj) {
+  if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return null;
+
+  const out = {};
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (Array.isArray(value)) {
+      out[key] = {
+        type: "array",
+        length: value.length,
+        first: value.length ? JSON.stringify(value[0]).slice(0, 600) : null,
+      };
+    } else if (value !== null && typeof value === "object") {
+      out[key] = {
+        type: "object",
+        keys: Object.keys(value),
+        sample: JSON.stringify(value).slice(0, 400),
+      };
+    } else {
+      out[key] = {
+        type: typeof value,
+        value: typeof value === "string" ? value.slice(0, 160) : value,
+      };
+    }
+  }
+
+  return out;
+}
+
 
 export async function GET(request) {
   if (process.env.NODE_ENV === "production") {
@@ -106,7 +141,70 @@ export async function GET(request) {
       return Response.json({ success: true, case: "rates", request: body, ...summarize(data) });
     }
 
-    return bad("case must be 'places' or 'rates'");
+    
+if (testCase === "details") {
+  const hotelId = (params.get("hotelId") || "").trim();
+  if (!/^[\w-]{1,64}$/.test(hotelId)) return bad("hotelId is missing or malformed");
+
+  const data = await liteapiRequest({
+    path: "/data/hotel",
+    query: { hotelId },
+  });
+
+  return Response.json({
+    success: true,
+    case: "details",
+    topLevelKeys: Object.keys(data),
+    fields: describeObject(data.data),
+  });
+}
+
+
+    if (testCase === "hotelrates") {
+      const hotelId = (params.get("hotelId") || "").trim();
+      const rooms = Number(params.get("rooms") || 1);
+      const children = (params.get("children") || "").split(",").filter(Boolean).map(Number);
+      const mapping = params.get("mapping") === "1";
+
+      if (!/^[\w-]{1,64}$/.test(hotelId)) return bad("hotelId is missing or malformed");
+      if (!Number.isInteger(rooms) || rooms < 1 || rooms > 4) return bad("rooms must be 1 to 4");
+      if (children.length > 4 || children.some((a) => !Number.isInteger(a) || a < 0 || a > 17)) {
+        return bad("children must be up to 4 comma-separated ages, 0 to 17");
+      }
+
+      const occupancy = { adults: 2, ...(children.length ? { children } : {}) };
+      const body = {
+        hotelIds: [hotelId],
+        checkin: isoDate(30),
+        checkout: isoDate(32),
+        currency: "INR",
+        guestNationality: "IN",
+        occupancies: Array.from({ length: rooms }, () => occupancy),
+        ...(mapping ? { roomMapping: true } : {}),
+      };
+
+      const data = await liteapiRequest({ method: "POST", path: "/hotels/rates", body, timeoutMs: 30000 });
+      const entry = Array.isArray(data.data) ? data.data[0] : null;
+
+      return Response.json({
+        success: true,
+        case: "hotelrates",
+        request: body,
+        topLevelKeys: Object.keys(data),
+        supplierError: data.error ?? null,
+        hotelsInData: Array.isArray(data.data) ? data.data.length : null,
+        entryKeys: entry ? Object.keys(entry) : null,
+        roomTypesCount: entry?.roomTypes?.length ?? null,
+        firstRoomTypes: (entry?.roomTypes ?? []).slice(0, 2).map((rt) => ({
+          ...rt,
+          rates: Array.isArray(rt?.rates) ? rt.rates.slice(0, 2) : rt?.rates,
+        })),
+      });
+    }
+
+    return bad("case must be 'places', 'rates', 'details' or 'hotelrates'");
+
+
   } catch (e) {
     // Dev-only: also show the supplier's own error body so we learn its real shape
     const supplier = e?.supplier
