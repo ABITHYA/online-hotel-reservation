@@ -1,4 +1,4 @@
-
+import { attachOfferTokens } from "@/lib/services/liteapi/offerTokens";
 import { getHotelRates } from "@/lib/services/liteapi/rates";
 import { SEARCH_CURRENCY } from "@/lib/services/liteapi/search";
 import { validateRatesInput } from "@/lib/validation/rates";
@@ -46,6 +46,7 @@ export async function POST(request, { params }) {
         currency: SEARCH_CURRENCY,
       },
       ...result,
+    offers: attachOfferTokens(hotelId, stay, result.offers),
     });
   } catch (e) {
     return fail(e);
