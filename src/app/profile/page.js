@@ -33,25 +33,25 @@ export default function ProfilePage() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Profile update handlers connecting to Backend & Global Context
+  // Profile update handlers
   const handleUpdateIdentity = async (identityData) => {
     await updateProfile(identityData);
-    showToast("Identity updated and synced to backend!");
+    showToast("Identity updated successfully!");
   };
 
   const handleUpdateContact = async (contactData) => {
     await updateProfile(contactData);
-    showToast("Contact & GST details synced to backend!");
+    showToast("Contact & GST details updated!");
   };
 
   const handleUpdatePreferences = async (prefsData) => {
     await updateProfile(prefsData);
-    showToast("Travel preferences saved and synced to backend!");
+    showToast("Travel preferences saved!");
   };
 
   const handleUpdateTravelers = async (travelersList) => {
     await updateProfile({ savedTravelers: travelersList });
-    showToast("Co-travelers list updated and synced to backend!");
+    showToast("Co-travelers list updated!");
   };
 
   const handleUpdateVerificationStatus = async (status) => {
@@ -66,7 +66,7 @@ export default function ProfilePage() {
       status === "verified"
         ? "Trust shield activated! Verified Patron status is now active across all pages."
         : status === "in_review"
-        ? "Documents submitted to backend review team."
+        ? "Documents submitted for review."
         : "Verification reset."
     );
   };
@@ -92,13 +92,13 @@ export default function ProfilePage() {
   const handleOtpSuccess = async () => {
     if (otpType === "email") {
       await updateProfile({ emailVerified: true });
-      showToast("Email verified and saved to backend!");
+      showToast("Email verified successfully!");
     } else {
       await updateProfile({
         phoneVerified: true,
         phoneMasked: otpTarget.replace(/(\+\d{2}\s*\d{2})\d{5}(\d{3})/, "$1•• ••• $2"),
       });
-      showToast("Phone verified via WhatsApp/SMS and saved to backend!");
+      showToast("Phone verified via WhatsApp/SMS!");
     }
   };
 

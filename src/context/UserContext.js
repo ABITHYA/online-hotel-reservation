@@ -17,7 +17,7 @@ export function UserProvider({ children }) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  // 1. Initial Load: LocalStorage first (instant) then backend fetch
+  // 1. Initial Load: Load from localStorage
   useEffect(() => {
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
@@ -27,30 +27,15 @@ export function UserProvider({ children }) {
     } catch (e) {
       console.warn("Could not read from localStorage:", e);
     }
-
-    // Fetch from backend API
-    fetch("/api/profile")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.success && data?.profile) {
-          setProfile(data.profile);
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(data.profile));
-          } catch (e) {}
-        }
-      })
-      .catch((err) => console.warn("Backend profile sync notice:", err))
-      .finally(() => setIsInitialized(true));
+    setIsInitialized(true);
   }, []);
 
-  // 2. Update Profile: Updates Context, LocalStorage, and Backend API
+  // 2. Update Profile: Updates Context and LocalStorage for frontend persistence
   const updateProfile = useCallback(async (updates) => {
     setIsSyncing(true);
 
-    // Compute updated state
-    let nextProfile;
     setProfile((prev) => {
-      nextProfile = {
+      const nextProfile = {
         ...prev,
         ...updates,
         verification: updates.verification ? { ...prev.verification, ...updates.verification } : prev.verification,
@@ -65,37 +50,14 @@ export function UserProvider({ children }) {
       return nextProfile;
     });
 
-    // Send PUT request to Backend API
-    try {
-      const response = await fetch("/api/profile", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(updates),
-      });
-
-      const result = await response.json();
-      if (result?.success && result?.profile) {
-        setProfile(result.profile);
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(result.profile));
-        } catch (e) {}
-      }
-    } catch (err) {
-      console.error("Failed to sync profile update to backend:", err);
-    } finally {
-      setIsSyncing(false);
-    }
+    setIsSyncing(false);
   }, []);
 
   const reloadProfile = useCallback(async () => {
     try {
-      const res = await fetch("/api/profile");
-      const data = await res.json();
-      if (data?.success && data?.profile) {
-        setProfile(data.profile);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.profile));
+      const cached = localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        setProfile(JSON.parse(cached));
       }
     } catch (err) {}
   }, []);
@@ -114,4 +76,3 @@ export function useUser() {
   }
   return context;
 }
-
