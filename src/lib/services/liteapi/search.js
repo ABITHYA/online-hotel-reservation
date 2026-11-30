@@ -139,26 +139,32 @@ export async function searchHotels(search) {
       ...(room.children.length ? { children: room.children } : {}),
     })),
   };
-
   let response;
   try {
-    response = await liteapiRequest({ method: "POST", path: "/hotels/rates", body, timeoutMs: 30000 });
+    response = await liteapiRequest({
+      method: "POST",
+      path: "/hotels/rates",
+      body,
+      timeoutMs: 30000,
+    });
   } catch (e) {
-   if (e?.code === "SUPPLIER_NOT_FOUND") {
-  // Logged so a wrong URL or path can't silently look like "no hotels"
-  console.warn(
-    "[liteapi] search returned 404, treating as no availability:",
-    JSON.stringify(e.supplier?.body ?? null)?.slice(0, 300)
-  );
-  response = { data: [], hotels: [] }; // supplier found nothing: report no availabilityelse if (e?.code === "SUPPLIER_REJECTED") {
+    if (e?.code === "SUPPLIER_NOT_FOUND") {
+      throw new AppError(
+        "LITEAPI_ENDPOINT_NOT_FOUND",
+        "The hotel supplier endpoint was not found. Check the LiteAPI configuration.",
+        502
+      );
+    }
+
+    if (e?.code === "SUPPLIER_REJECTED") {
       throw new AppError(
         "INVALID_SEARCH",
         "The search could not be processed. Check the destination and dates",
         400
       );
-    } else {
-      throw e;
     }
+
+    throw e;
   }
 
   if (!Array.isArray(response?.data)) {
