@@ -52,7 +52,12 @@ export default function LoginPage() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          style={{ display: "block", width: "100%", padding: 12, margin: "8px 0 18px" }}
+          style={{
+            display: "block",
+            width: "100%",
+            padding: 12,
+            margin: "8px 0 18px",
+          }}
         />
 
         <label>Password</label>
@@ -62,33 +67,42 @@ export default function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
           required
           style={{
-  display: "block",
-  width: "100%",
-  padding: 12,
-  margin: "8px 0 18px",
-  backgroundColor: "#ffffff",
-  color: "#000000",
-  border: "1px solid #cccccc",
-  borderRadius: 6,
-}}
+            display: "block",
+            width: "100%",
+            padding: 12,
+            margin: "8px 0 8px",
+            backgroundColor: "#ffffff",
+            color: "#000000",
+            border: "1px solid #cccccc",
+            borderRadius: 6,
+          }}
         />
+
+        <div style={{ textAlign: "right", marginBottom: 18 }}>
+          <a
+            href="/forgot-password"
+            style={{ color: "#2563eb", textDecoration: "none" }}
+          >
+            Forgot Password?
+          </a>
+        </div>
 
         {error && <p style={{ color: "red" }}>{error}</p>}
 
         <button
-  type="submit"
-  disabled={loading}
-  style={{
-    padding: "12px 24px",
-    backgroundColor: "#2563eb",
-    color: "#ffffff",
-    border: "none",
-    borderRadius: 6,
-    cursor: "pointer",
-  }}
->
-  {loading ? "Signing in..." : "Login"}
-</button>
+          type="submit"
+          disabled={loading}
+          style={{
+            padding: "12px 24px",
+            backgroundColor: "#2563eb",
+            color: "#ffffff",
+            border: "none",
+            borderRadius: 6,
+            cursor: "pointer",
+          }}
+        >
+          {loading ? "Signing in..." : "Login"}
+        </button>
       </form>
     </main>
   );
