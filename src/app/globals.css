@@ -1,26 +1,69 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #FAF8F5;
+  --foreground: #1d1b19;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-primary: #9f3c16;
+  --color-primary-hover: #A94522;
+  --color-primary-subtle: #FBF0EB;
+  --color-primary-container: #bf542c;
+  --color-on-primary: #ffffff;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-secondary: #2a6a48;
+  --color-secondary-container: #aceec4;
+  --color-on-secondary-container: #2f6e4c;
+  --color-secondary-fixed: #aff1c6;
+  --color-on-secondary-fixed: #002111;
+
+  --color-tertiary: #8d4b00;
+  --color-tertiary-container: #b15f00;
+
+  --color-surface-base: #FAF8F5;
+  --color-surface-card: #FFFFFF;
+  --color-surface-sand: #F3EFEA;
+  --color-surface-oyster: #EAE5DE;
+  --color-surface-container: #f3ede9;
+  --color-surface-variant: #e7e1de;
+
+  --color-on-surface: #1d1b19;
+  --color-text-secondary: #4A4742;
+  --color-border-muted: #E4DFD7;
+
+  --color-badge-green-subtle: #EBF3EE;
+  --color-badge-amber-subtle: #FEF3C7;
+
+  --font-serif: "Noto Serif", Georgia, Cambria, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #FAF8F5;
+  color: #1d1b19;
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
