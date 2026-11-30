@@ -98,3 +98,25 @@ export async function markPaymentFailed(orderId, { code, description, paymentId 
   if (error && error.code !== "23505") throw fail(error, "Could not update payment");
   return data ?? null;
 }
+export async function confirmBookingPayment({
+  orderId,
+  paymentId,
+  method,
+  via,
+}) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "confirm_booking_payment",
+    {
+      p_order_id: orderId,
+      p_payment_id: paymentId,
+      p_method: method ?? null,
+      p_via: via,
+    }
+  );
+
+  if (error) {
+    throw fail(error, "Could not confirm booking payment");
+  }
+
+  return data === true;
+}
