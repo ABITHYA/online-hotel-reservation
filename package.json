@@ -1,3 +1,4 @@
+
 {
   "name": "hotel-booking",
   "version": "0.1.0",
@@ -14,6 +15,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "next": "16.4.5",
     "postcss": "^8.5.33",
+    "razorpay": "^2.9.8",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
