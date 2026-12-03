@@ -22,7 +22,6 @@ export const INITIAL_USER_PROFILE = {
   gstin: "08AABCN1234F1Z9",
 
   // Preferences
-  preferredCurrency: "INR (₹)",
   preferredLanguage: "English (India)",
   dietaryPreference: "Vegetarian",
   accessibilityNeeds: "None",

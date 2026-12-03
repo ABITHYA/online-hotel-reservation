@@ -10,8 +10,16 @@ export function getSupabaseAdmin() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new AppError("CONFIG_MISSING", "Server configuration is incomplete", 500);
+  const missing = [
+    !url && "NEXT_PUBLIC_SUPABASE_URL",
+    !key && "SUPABASE_SERVICE_ROLE_KEY",
+  ].filter(Boolean);
+  if (missing.length) {
+    throw new AppError(
+      "CONFIG_MISSING",
+      `Supabase admin configuration is missing: ${missing.join(", ")}`,
+      500
+    );
   }
 
   client = createClient(url, key, {

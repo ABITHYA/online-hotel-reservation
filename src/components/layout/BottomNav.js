@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 export default function BottomNav() {
   const pathname = usePathname();
 
+  if (pathname.startsWith("/admin")) return null;
+
   return (
     <nav className="md:hidden fixed bottom-0 w-full z-50 bg-surface-card/95 backdrop-blur-xl border-t border-border-muted/50 shadow-[0_-4px_16px_rgba(28,26,24,0.04)]">
       <div className="h-16 px-4 flex items-center justify-around">

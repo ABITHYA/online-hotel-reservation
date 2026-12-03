@@ -1,176 +1,81 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import HotelCard from "@/components/hotels/HotelCard";
 import FilterDrawer from "@/components/hotels/FilterDrawer";
 import Footer from "@/components/layout/Footer";
-import { HOTELS } from "@/lib/data/hotels";
+import { searchHotels } from "@/lib/api/hotels";
 
-export default function HotelsSearchPage() {
+function HotelsSearchContent() {
+  const params = useSearchParams();
+  const query = params.toString();
+  const [results, setResults] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [activeQuickFilter, setActiveQuickFilter] = useState("Under $200");
-  const [isMapView, setIsMapView] = useState(false);
-  const [sortBy, setSortBy] = useState("Curated match");
+  const [reload, setReload] = useState(0);
+  const search = useMemo(() => {
+    const p = new URLSearchParams(query);
+    let childAges = [];
+    try { childAges = JSON.parse(p.get("childAges") || "[]").filter((age) => Number.isInteger(age) && age >= 0 && age <= 17).slice(0, 4); } catch {}
+    const pageValue = Number(p.get("page") || 1);
+    return { placeId: p.get("placeId"), destination: p.get("destination") || "Your destination", checkIn: p.get("checkIn"), checkOut: p.get("checkOut"), adults: Number(p.get("adults") || 2), roomCount: Number(p.get("rooms") || 1), childAges, page: Number.isInteger(pageValue) && pageValue > 0 ? pageValue : 1 };
+  }, [query]);
+  const { filters, sort } = useMemo(() => {
+    const p = new URLSearchParams(query);
+    const parsed = {};
+    for (const key of ["minStars", "minRating", "minPrice", "maxPrice"]) {
+      const value = Number(p.get(key));
+      if (p.has(key) && Number.isFinite(value)) parsed[key] = value;
+    }
+    if (p.get("refundableOnly") === "true") parsed.refundableOnly = true;
+    const requestedSort = p.get("sort");
+    return { filters: parsed, sort: ["price_asc", "price_desc", "rating_desc", "stars_desc"].includes(requestedSort) ? requestedSort : "price_asc" };
+  }, [query]);
 
-  const quickFilters = ["Under $200", "Top Rated 9+", "Free breakfast", "Pool", "Superhost"];
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      setLoading(true); setError("");
+      if (!search.placeId || !search.checkIn || !search.checkOut) {
+        setResults([]); setMeta(null); setLoading(false); setError("Start by choosing a destination and travel dates."); return;
+      }
+      try {
+        const data = await searchHotels({ placeId: search.placeId, checkIn: search.checkIn, checkOut: search.checkOut, rooms: Array.from({ length: search.roomCount }, () => ({ adults: search.adults, children: search.childAges })), nationality: "IN", page: search.page, limit: 24, filters, sort }, controller.signal);
+        setResults(Array.isArray(data?.hotels) ? data.hotels : []); setMeta(data?.meta || null);
+      } catch (err) {
+        if (err.name !== "AbortError") { setResults([]); setError(err.message || "Could not load stays. Please try again."); }
+      } finally { if (!controller.signal.aborted) setLoading(false); }
+    }
+    load();
+    return () => controller.abort();
+  }, [search, filters, sort, reload]);
 
-  return (
-    <div className="flex flex-col w-full min-h-screen">
-      {/* Sticky Search Summary Bar */}
-      <div className="sticky top-16 z-30 bg-surface-base/95 backdrop-blur-md border-b border-border-muted/50 px-4 md:px-8 py-3">
-        <div className="max-w-7xl mx-auto flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            {/* Search Pill */}
-            <div className="flex items-center justify-between bg-surface-card rounded-2xl p-2.5 sm:px-4 shadow-sm border border-border-muted/60 flex-1 max-w-2xl">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-primary-subtle text-primary flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[18px]">travel_explore</span>
-                </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-xs text-on-surface truncate">Oaxaca Centro</p>
-                  <p className="text-[11px] text-text-secondary truncate">Oct 14–19 (5n) · 2 guests</p>
-                </div>
-              </div>
+  const updateUrl = (nextFilters, nextSort, page = 1) => {
+    const p = new URLSearchParams(query);
+    p.set("sort", nextSort);
+    p.set("page", String(page));
+    Object.entries(nextFilters).forEach(([key, value]) => value === undefined || value === false ? p.delete(key) : p.set(key, String(value)));
+    window.history.replaceState(null, "", `/hotels?${p.toString()}`);
+  };
+  const applyFilters = (value) => updateUrl(value, sort);
 
-              <Link
-                href="/"
-                aria-label="Modify search dates and guests"
-                className="w-8 h-8 rounded-full bg-surface-sand text-on-surface flex items-center justify-center shrink-0 hover:bg-surface-oyster active:scale-95 transition-all"
-              >
-                <span className="material-symbols-outlined text-[16px]">edit</span>
-              </Link>
-            </div>
-
-            {/* Filter & Map buttons on Desktop */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => setIsFilterOpen(true)}
-                className="flex items-center gap-1.5 bg-surface-card px-3.5 py-2 rounded-xl text-on-surface shadow-sm border border-border-muted/60 hover:bg-surface-sand transition-all cursor-pointer"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[18px] text-primary">tune</span>
-                <span className="text-xs font-semibold">Filter</span>
-                <span className="w-4 h-4 rounded-full bg-primary text-white text-[10px] flex items-center justify-center leading-none">
-                  3
-                </span>
-              </button>
-
-              <button
-                onClick={() => setIsMapView(!isMapView)}
-                aria-label="Toggle map view"
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl shadow-sm border border-border-muted/60 transition-all cursor-pointer ${
-                  isMapView
-                    ? "bg-primary text-white"
-                    : "bg-surface-card text-on-surface hover:text-primary hover:bg-surface-sand"
-                }`}
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[18px]">map</span>
-                <span className="text-xs font-semibold hidden sm:inline">
-                  {isMapView ? "List View" : "Map View"}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-            {quickFilters.map((pill) => {
-              const active = activeQuickFilter === pill;
-              return (
-                <button
-                  key={pill}
-                  type="button"
-                  onClick={() => setActiveQuickFilter(active ? null : pill)}
-                  className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 flex items-center gap-1 transition-all cursor-pointer ${
-                    active
-                      ? "bg-on-surface text-white shadow-sm"
-                      : "bg-surface-card text-on-surface border border-border-muted/50 hover:bg-surface-sand"
-                  }`}
-                >
-                  <span>{pill}</span>
-                  {active && <span className="material-symbols-outlined text-[14px]">check</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 w-full flex flex-col gap-6">
-        {/* Meta Header & Upfront Transparency Banner */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-baseline justify-between">
-            <h1 className="font-serif text-2xl md:text-3xl font-semibold text-on-surface">
-              28 boutique stays
-            </h1>
-            <span className="text-xs text-primary tracking-widest uppercase font-bold">
-              Oaxaca Centro
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-surface-sand/80 text-text-secondary border border-border-muted/50">
-            <span className="material-symbols-outlined text-primary text-[18px] shrink-0">verified</span>
-            <p className="text-xs text-on-surface leading-tight">
-              All rates display upfront pricing with local VAT and municipal lodging tax included.
-            </p>
-          </div>
-        </div>
-
-        {/* View: Map View Placeholder OR Hotel Listings */}
-        {isMapView ? (
-          <div className="w-full h-96 bg-surface-sand rounded-3xl border border-border-muted/60 flex flex-col items-center justify-center p-6 text-center">
-            <span className="material-symbols-outlined text-4xl text-primary mb-2">map</span>
-            <h3 className="font-serif text-lg font-semibold text-on-surface">Interactive Oaxaca Map</h3>
-            <p className="text-xs text-text-secondary max-w-md mt-1">
-              Explore 28 curated stays plotted across Oaxaca Centro, Santo Domingo, and San Pablo.
-            </p>
-            <button
-              onClick={() => setIsMapView(false)}
-              className="mt-4 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-xl"
-            >
-              Return to Stays List
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {HOTELS.map((hotel) => (
-              <HotelCard key={hotel.id} hotel={hotel} />
-            ))}
-
-            {/* Skeleton Loading Preview Card matching Screen 1 */}
-            <div className="bg-surface-card/60 rounded-2xl overflow-hidden shadow-sm border border-border-muted/40 p-5 flex flex-col gap-3 animate-pulse">
-              <div className="w-full aspect-[4/3] bg-surface-sand rounded-xl"></div>
-              <div className="flex justify-between items-center pt-1">
-                <div className="h-3 w-1/3 bg-surface-sand rounded"></div>
-                <div className="h-4 w-10 bg-surface-sand rounded"></div>
-              </div>
-              <div className="h-5 w-3/4 bg-surface-sand rounded"></div>
-              <div className="h-3 w-1/2 bg-surface-sand rounded"></div>
-              <div className="pt-2 flex justify-between items-end border-t border-border-muted/40">
-                <div className="h-3 w-1/3 bg-surface-sand rounded"></div>
-                <div className="h-6 w-20 bg-surface-sand rounded"></div>
-              </div>
-              <div className="pt-2 flex items-center justify-center gap-1.5 text-text-secondary font-medium text-xs">
-                <span className="material-symbols-outlined text-[15px] animate-spin">refresh</span>
-                <span>Curating additional stays...</span>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Filter Drawer / Modal */}
-      <FilterDrawer
-        isOpen={isFilterOpen}
-        onClose={() => setIsFilterOpen(false)}
-        onApply={(filters) => console.log("Applied filters:", filters)}
-      />
-
-      <Footer />
+  return <div className="flex flex-col w-full min-h-screen">
+    <div className="sticky top-16 z-30 bg-surface-base/95 backdrop-blur-md border-b border-border-muted/50 px-4 md:px-8 py-3"><div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div><p className="font-semibold text-sm">{search.destination}</p><p className="text-xs text-text-secondary">{search.checkIn || "Choose dates"} → {search.checkOut || "Choose dates"} · {search.adults} adults{search.childAges.length ? `, ${search.childAges.length} children per room` : ""} · {search.roomCount} {search.roomCount === 1 ? "room" : "rooms"}</p></div>
+      <div className="flex gap-2 items-center"><button type="button" onClick={()=>setIsFilterOpen(true)} className="px-4 py-2 rounded-xl bg-surface-card border border-border-muted text-sm font-semibold">Filters{Object.keys(filters).filter(k=>filters[k]).length ? ` (${Object.keys(filters).filter(k=>filters[k]).length})` : ""}</button><label className="text-sm">Sort <select value={sort} onChange={(e)=>updateUrl(filters,e.target.value)} className="ml-1 p-2 rounded-lg bg-surface-card border border-border-muted"><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating_desc">Guest rating</option><option value="stars_desc">Hotel stars</option></select></label></div>
+    </div></div>
+    <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 w-full flex flex-col gap-6 flex-1">
+      <div className="flex items-end justify-between"><div><h1 className="font-serif text-2xl md:text-3xl font-semibold">Stays in {search.destination}</h1><p className="text-sm text-text-secondary mt-1">{loading ? "Checking live availability…" : `${meta?.total ?? results.length} stays available`}</p></div></div>
+      {loading && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-label="Loading stays">{[1,2,3].map((n)=><div key={n} className="animate-pulse h-80 rounded-2xl bg-surface-sand" />)}</div>}
+      {!loading && error && <div role="alert" className="rounded-2xl border border-border-muted p-8 text-center"><p className="font-semibold">{error}</p>{search.placeId && <button onClick={()=>setReload((n)=>n+1)} className="mt-4 px-4 py-2 rounded-lg bg-primary text-white">Try again</button>}</div>}
+      {!loading && !error && !results.length && <div className="rounded-2xl bg-surface-sand p-10 text-center"><h2 className="font-serif text-xl">No stays match this search</h2><p className="mt-2 text-sm text-text-secondary">Try changing your dates or clearing filters.</p><button onClick={()=>applyFilters({})} className="mt-4 font-semibold text-primary">Clear filters</button></div>}
+      {!loading && results.length > 0 && <><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">{results.map((hotel)=><HotelCard key={hotel.hotelId || hotel.id} hotel={hotel} searchQuery={query} />)}</div>{meta?.totalPages > 1 && <nav aria-label="Hotel results pages" className="flex items-center justify-center gap-4 py-3"><button type="button" disabled={search.page <= 1 || loading} onClick={() => updateUrl(filters, sort, search.page - 1)} className="rounded-xl border border-border-muted bg-surface-card px-4 py-2 text-sm font-semibold disabled:opacity-40">Previous</button><span className="text-sm text-text-secondary">Page {search.page} of {meta.totalPages}</span><button type="button" disabled={search.page >= meta.totalPages || loading} onClick={() => updateUrl(filters, sort, search.page + 1)} className="rounded-xl border border-border-muted bg-surface-card px-4 py-2 text-sm font-semibold disabled:opacity-40">Next</button></nav>}</>}
     </div>
-  );
+    <FilterDrawer key={isFilterOpen ? JSON.stringify(filters) : "closed"} isOpen={isFilterOpen} onClose={()=>setIsFilterOpen(false)} onApply={applyFilters} initialFilters={filters}/><Footer />
+  </div>;
 }
 
+export default function HotelsSearchPage() { return <Suspense fallback={<div className="p-8">Loading stays…</div>}><HotelsSearchContent /></Suspense>; }

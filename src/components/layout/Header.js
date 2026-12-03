@@ -11,13 +11,15 @@ export default function Header() {
   const isVerified = profile?.verification?.status === "verified";
   const userInitial = profile?.firstName?.[0] || "N";
 
+  if (pathname.startsWith("/admin")) return null;
+
   return (
     <header className="fixed top-0 w-full z-50 bg-surface-base/90 backdrop-blur-xl border-b border-border-muted/40 shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
-      <div className="mx-auto max-w-7xl h-16 px-4 md:px-8 flex items-center justify-between">
+      <div className="mx-auto max-w-7xl h-16 px-4 md:px-8 flex items-center justify-between gap-4">
         {/* Brand */}
         <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center font-serif font-bold text-lg shadow-sm">
+          <Link href="/admin/login" aria-label="Staylane admin sign in" className="flex shrink-0 items-center gap-2.5 group">
+            <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center font-serif font-bold text-lg shadow-sm transition-transform group-hover:-translate-y-0.5">
               S
             </div>
             <span className="font-serif text-2xl font-semibold text-on-surface tracking-tight">
@@ -26,7 +28,7 @@ export default function Header() {
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-text-secondary">
+          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-text-secondary">
             <Link
               href="/"
               className={`transition-colors hover:text-on-surface ${
@@ -41,7 +43,7 @@ export default function Header() {
                 pathname.startsWith("/hotels") ? "text-primary font-semibold" : ""
               }`}
             >
-              Destinations & Palaces
+              Find stays
             </Link>
             <Link
               href="/profile"
@@ -54,28 +56,11 @@ export default function Header() {
                 <span className="material-symbols-outlined text-[15px] text-secondary">verified</span>
               )}
             </Link>
-            <Link
-              href="/auth/signup"
-              className={`transition-colors hover:text-on-surface ${
-                pathname === "/auth/signup" ? "text-primary font-semibold" : ""
-              }`}
-            >
-              Sign Up
-            </Link>
           </nav>
         </div>
 
         {/* Right Actions */}
         <div className="flex items-center gap-3">
-          {/* Currency Pill */}
-          <button
-            type="button"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sand text-on-surface text-xs font-semibold hover:bg-surface-oyster transition-colors"
-          >
-            <span>{profile?.preferredCurrency || "INR (₹)"}</span>
-            <span className="material-symbols-outlined text-[14px] text-text-secondary">expand_more</span>
-          </button>
-
           {/* Verification Badge */}
           <Link
             href="/profile"

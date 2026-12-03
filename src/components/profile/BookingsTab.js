@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { displayINR } from "@/lib/utils/currency";
 
 export default function BookingsTab({ bookings = [], onDownloadInvoice }) {
   const [activeTab, setActiveTab] = useState("upcoming");
@@ -126,7 +127,7 @@ export default function BookingsTab({ bookings = [], onDownloadInvoice }) {
               <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-border-muted/50 shrink-0">
                 <div className="text-left sm:text-right">
                   <span className="font-serif text-lg font-bold text-on-surface">
-                    {booking.currency}{booking.amountPaid.toLocaleString("en-IN")}
+                    {displayINR(booking.amountPaid, "INR")}
                   </span>
                   <span className="text-[10px] text-text-secondary block">Total (taxes included)</span>
                 </div>
@@ -144,7 +145,7 @@ export default function BookingsTab({ bookings = [], onDownloadInvoice }) {
                   </button>
 
                   <Link
-                    href={`/hotels/fateh-garh-palace`}
+                    href="/hotels"
                     className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover active:scale-95 text-white text-xs font-semibold transition-all"
                   >
                     View Stay

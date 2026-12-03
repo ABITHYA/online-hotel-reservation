@@ -5,7 +5,7 @@ import { UserProvider } from "@/context/UserContext";
 
 export const metadata = {
   title: "Staylane · Heritage Forts, Luxury Stays & Transparent Pricing",
-  description: "Curated Indian heritage palaces, quiet coastal retreats, and architectural international stays with transparent upfront pricing in Indian Rupees (₹).",
+  description: "Discover Indian heritage palaces, quiet coastal retreats, and distinctive stays with live availability and clear booking terms.",
 };
 
 export default function RootLayout({ children }) {
