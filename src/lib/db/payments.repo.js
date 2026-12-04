@@ -54,6 +54,130 @@ export async function getPaidPaymentForBooking(bookingId) {
   return data;
 }
 
+function rpcRow(data, message) {
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  if (rows.length !== 1 || !rows[0] || typeof rows[0] !== "object") {
+    throw new AppError("DB_ERROR", message, 500);
+  }
+  return rows[0];
+}
+
+export async function claimPaymentOrder({
+  bookingId,
+  userId,
+  leaseToken,
+  leaseSeconds = 120,
+}) {
+  const { data, error } = await getSupabaseAdmin().rpc("claim_payment_order", {
+    p_booking_id: bookingId,
+    p_user_id: userId,
+    p_lease_token: leaseToken,
+    p_lease_seconds: leaseSeconds,
+  });
+  if (error) throw fail(error, "Could not acquire payment order claim");
+  return rpcRow(data, "Could not acquire payment order claim");
+}
+
+export async function recoverPaymentOrderClaim(bookingId) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "recover_payment_order_claim",
+    { p_booking_id: bookingId }
+  );
+  if (error) throw fail(error, "Could not inspect payment order claim");
+  return rpcRow(data, "Could not inspect payment order claim");
+}
+
+export async function renewPaymentOrderClaim(
+  bookingId,
+  leaseToken,
+  leaseSeconds = 120
+) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "renew_payment_order_claim",
+    {
+      p_booking_id: bookingId,
+      p_lease_token: leaseToken,
+      p_lease_seconds: leaseSeconds,
+    }
+  );
+  if (error) throw fail(error, "Could not renew payment order claim");
+  if (typeof data !== "string" || !Number.isFinite(Date.parse(data))) {
+    throw new AppError("DB_ERROR", "Could not renew payment order claim", 500);
+  }
+  return data;
+}
+
+export async function finalizePaymentOrderClaim({
+  bookingId,
+  userId,
+  leaseToken,
+  orderId,
+  receipt,
+  amountPaise,
+  currency,
+  providerStatus,
+}) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "finalize_payment_order_claim",
+    {
+      p_booking_id: bookingId,
+      p_user_id: userId,
+      p_lease_token: leaseToken,
+      p_razorpay_order_id: orderId,
+      p_receipt: receipt,
+      p_amount_paise: amountPaise,
+      p_currency: currency,
+      p_provider_status: providerStatus,
+    }
+  );
+  if (error) throw fail(error, "Could not finalize payment order claim");
+  return rpcRow(data, "Could not finalize payment order claim");
+}
+
+export async function validatePaymentOrderForCheckout({
+  bookingId,
+  userId,
+  orderId,
+  receipt,
+  amountPaise,
+  currency,
+  providerStatus,
+}) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "validate_payment_order_for_checkout",
+    {
+      p_booking_id: bookingId,
+      p_user_id: userId,
+      p_razorpay_order_id: orderId,
+      p_receipt: receipt,
+      p_amount_paise: amountPaise,
+      p_currency: currency,
+      p_provider_status: providerStatus,
+    }
+  );
+  if (error) throw fail(error, "Could not validate payment order");
+  return data === true;
+}
+
+export async function markPaymentOrderClaimNeedsReview({
+  bookingId,
+  leaseToken,
+  reason,
+  orderId = null,
+}) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "mark_payment_order_claim_needs_review",
+    {
+      p_booking_id: bookingId,
+      p_lease_token: leaseToken,
+      p_reason: reason,
+      p_razorpay_order_id: orderId,
+    }
+  );
+  if (error) throw fail(error, "Could not mark payment order for review");
+  return data;
+}
+
 /**
  * Marks paid exactly once. Returns the row if THIS call made the change,
  * or null if it was already paid (safe for repeated verify/webhook calls).
@@ -95,7 +219,12 @@ export async function markPaymentFailed(orderId, { code, description, paymentId 
     .in("status", ["created", "attempted"])
     .select()
     .maybeSingle();
-  if (error && error.code !== "23505") throw fail(error, "Could not update payment");
+  if (error?.code === "23505") {
+    const existing = await getPaymentByOrderId(orderId);
+    if (existing?.razorpay_payment_id === paymentId) return existing;
+    throw new AppError("DUPLICATE", "Payment id already used", 409);
+  }
+  if (error) throw fail(error, "Could not update payment");
   return data ?? null;
 }
 export async function confirmBookingPayment({

@@ -3,6 +3,7 @@ import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { AppError } from "@/lib/utils/errors";
+import { ownedBookingHistoryQuery } from "@/lib/services/booking/booking-history.mjs";
 
 const T = "bookings";
 
@@ -48,6 +49,19 @@ export async function getBookingForUser(id, userId) {
 
   return data;
 }
+
+// Minimal owner-scoped projection used by confirmation email delivery.
+export async function getBookingConfirmationEmailForUser(id, userId) {
+  const { data, error } = await getSupabaseAdmin()
+    .from(T)
+    .select("id,user_id,reference,hotel_id,check_in,check_out,adults,children_ages,rooms_count,room_name,amount,currency,status,payment_status,hotel:hotels(name)")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw dbError(error, "Could not load booking confirmation details");
+  return data;
+}
 // Owner-only lookup using the public booking reference.
 export async function getBookingByReferenceForUser(reference, userId) {
   const { data, error } = await getSupabaseAdmin()
@@ -87,6 +101,29 @@ export async function getBookingByIdempotencyKey(userId, key) {
   if (error) throw dbError(error, "Could not load booking");
 
   return data;
+}
+
+// Owner-only lookup for the unique local booking associated with one prebook.
+export async function getBookingByPrebookForUser(prebookId, userId) {
+  const { data, error } = await getSupabaseAdmin()
+    .from(T)
+    .select("*")
+    .eq("prebook_id", prebookId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw dbError(error, "Could not load booking");
+
+  return data;
+}
+
+// User-scoped history query. The projection intentionally excludes supplier
+// payloads, holder contact details, and internal idempotency/payment fields.
+export async function listBookingsForUser(userId) {
+  const { data, error } = await ownedBookingHistoryQuery(getSupabaseAdmin(), userId);
+
+  if (error) throw dbError(error, "Could not load booking history");
+  return Array.isArray(data) ? data : [];
 }
 
 // Use the database RPC so status changes and booking events

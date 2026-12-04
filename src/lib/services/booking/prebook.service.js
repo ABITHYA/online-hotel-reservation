@@ -38,6 +38,7 @@ export function toPublicPrebook(row) {
     hotelId: row.hotel_supplier_id,
     stay: row.stay,
     rooms: (snap.rooms ?? []).map((r) => ({
+      occupancyNumber: r.occupancyNumber,
       name: r.name,
       boardName: r.boardName,
       adults: r.adults,
