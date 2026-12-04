@@ -1,6 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 
-// For login/signup in the UI (Nandini/Nusrat). Uses the public anon key only.
+// Browser auth client uses the public anon key only.
 export function createSupabaseBrowserClient() {
   return createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,

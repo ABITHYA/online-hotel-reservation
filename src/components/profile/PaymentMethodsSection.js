@@ -252,7 +252,7 @@ export default function PaymentMethodsSection({ paymentMethods = [], onShowToast
                       </label>
                       <input
                         type="text"
-                        placeholder="Nusarat Khan"
+                        placeholder="Name on card"
                         value={cardHolder}
                         onChange={(e) => setCardHolder(e.target.value)}
                         className="h-11 px-3 bg-surface-sand/50 rounded-xl text-sm font-medium text-on-surface outline-none focus:ring-2 focus:ring-primary border border-border-muted/50"

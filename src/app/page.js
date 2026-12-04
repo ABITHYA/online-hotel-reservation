@@ -7,43 +7,22 @@ import { EDITORIAL_COLLECTIONS } from "@/lib/data/hotels";
 import { useUser } from "@/context/UserContext";
 
 export default function Home() {
-  const { profile } = useUser();
-  const isVerified = profile?.verification?.status === "verified";
+  const { user, profile, authStatus } = useUser();
+  const displayName = profile?.full_name?.trim() || user?.email || "";
+  const initials = displayName.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "U";
 
   return (
     <div className="flex flex-col w-full">
-      {/* Personalized Welcome Bar if logged in / profile available */}
-      {profile?.firstName && (
-        <section className="bg-surface-sand/80 border-b border-border-muted/50 px-4 md:px-8 py-3">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+      {authStatus === "authenticated" && (
+        <section className="border-b border-border-muted/50 bg-surface-sand/80 px-4 py-3 md:px-8">
+          <div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 text-xs sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
-              <div className="w-7 h-7 rounded-full overflow-hidden bg-primary text-white font-serif font-bold text-xs flex items-center justify-center shrink-0">
-                {profile.avatarUrl ? (
-                  <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  profile.firstName[0]
-                )}
+              <div aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary font-serif text-xs font-bold text-white">
+                {initials}
               </div>
-              <p className="text-on-surface">
-                Welcome back, <strong className="font-semibold">{profile.firstName} {profile.lastName}</strong>
-                {isVerified && (
-                  <span className="ml-2 inline-flex items-center gap-0.5 bg-badge-green-subtle text-secondary px-2 py-0.2 rounded-full font-bold text-[10px]">
-                    <span className="material-symbols-outlined text-[12px]">verified</span>
-                    <span>Verified Patron</span>
-                  </span>
-                )}
-              </p>
+              <p className="text-on-surface">Welcome back{displayName ? <>, <strong className="font-semibold">{displayName}</strong></> : ""}</p>
             </div>
-
-            <div className="flex items-center gap-4 text-text-secondary">
-              <span>
-                Staylane Club: <strong className="text-primary font-bold">{profile.loyalty?.points?.toLocaleString("en-IN") || "12,450"} pts</strong>
-              </span>
-              <span>·</span>
-              <Link href="/profile" className="text-primary font-semibold hover:underline">
-                Manage Profile & Preferences →
-              </Link>
-            </div>
+            <Link href="/profile" className="font-semibold text-primary hover:underline">Manage Profile &amp; Preferences →</Link>
           </div>
         </section>
       )}
@@ -202,44 +181,6 @@ export default function Home() {
               </p>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Interactive Resume Stay Card */}
-      <section className="px-4 md:px-8 py-4 max-w-7xl mx-auto w-full">
-        <div className="bg-surface-card rounded-2xl p-4 md:p-5 shadow-md border border-border-muted/50 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0 w-full sm:w-auto">
-            <div className="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-surface-sand">
-              <img
-                src="https://images.unsplash.com/photo-1596178065887-1198b6148b2b?w=400&auto=format&fit=crop&q=80"
-                alt="Fateh Garh Heritage Palace"
-                className="w-full h-full object-cover"
-              />
-              <span className="absolute bottom-1 right-1 w-3 h-3 rounded-full bg-secondary border-2 border-white"></span>
-            </div>
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-primary uppercase">
-                  Continue browsing as {profile?.displayName || "Nusarat"}
-                </span>
-                <span className="text-[11px] text-text-secondary">· 2h ago</span>
-              </div>
-              <h4 className="font-serif text-base font-semibold text-on-surface truncate">
-                Fateh Garh Heritage Palace
-              </h4>
-              <span className="text-xs text-text-secondary">
-                Udaipur, Rajasthan · <strong className="text-on-surface text-sm">₹16,800</strong> total/night
-              </span>
-            </div>
-          </div>
-
-          <Link
-            href="/hotels/fateh-garh-palace"
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-surface-sand hover:bg-surface-container active:scale-95 text-on-surface text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-transform"
-          >
-            <span>Resume Stay</span>
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-          </Link>
         </div>
       </section>
 
