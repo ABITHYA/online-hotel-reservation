@@ -29,7 +29,6 @@ export default function HeroSearch() {
   // Fetch destination suggestions
   useEffect(() => {
     if (destination.trim().length < 2 || selectedPlace?.name === destination) {
-      setSuggestions([]);
       return;
     }
 
@@ -125,7 +124,7 @@ export default function HeroSearch() {
             />
           </div>
 
-          {suggestions.length > 0 && (
+          {destination.trim().length >= 2 && selectedPlace?.name !== destination && suggestions.length > 0 && (
             <div className="absolute top-full left-0 right-0 z-50 mt-2 bg-white rounded-xl shadow-xl border border-border-muted max-h-60 overflow-y-auto">
               {suggestions.map((place) => (
                 <button
@@ -191,14 +190,18 @@ export default function HeroSearch() {
               onChange={(e) => setAdults(Number(e.target.value))}
               className="bg-transparent text-sm outline-none w-1/2"
             >
-              {[1, 2, 3, 4, 5, 6].map((n) => (
+              {Array.from({ length: rooms * 5 + 1 }, (_, index) => rooms + index).map((n) => (
                 <option key={n} value={n}>{n} Adults</option>
               ))}
             </select>
 
             <select
               value={rooms}
-              onChange={(e) => setRooms(Number(e.target.value))}
+              onChange={(e) => {
+                const nextRooms = Number(e.target.value);
+                setRooms(nextRooms);
+                setAdults((current) => Math.min(Math.max(current, nextRooms), nextRooms * 6));
+              }}
               className="bg-transparent text-sm outline-none w-1/2"
             >
               {[1, 2, 3, 4].map((n) => (
