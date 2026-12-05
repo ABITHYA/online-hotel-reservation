@@ -115,12 +115,13 @@ export default function Header() {
 
           {authStatus === "authenticated" && user && (
             <details ref={profileMenuRef} className="group relative">
-              <summary aria-label={`Open profile menu for ${displayName}`} className={`flex h-9 w-9 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full bg-surface-sand font-serif text-sm font-bold text-primary ring-2 transition-all hover:ring-primary focus-visible:outline-none focus-visible:ring-primary [&::-webkit-details-marker]:hidden ${pathname === "/profile" ? "ring-primary" : "ring-border-muted"}`}>
+              <summary aria-label={`Open profile menu for ${displayName}`} className={`flex h-9 w-9 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full bg-surface-sand font-serif text-sm font-bold text-primary ring-2 transition-all hover:ring-primary focus-visible:outline-none focus-visible:ring-primary [&::-webkit-details-marker]:hidden ${pathname === "/profile" || pathname.startsWith("/dashboard") ? "ring-primary" : "ring-border-muted"}`}>
                 <span aria-hidden="true">{profileInitials(profile, user)}</span>
               </summary>
               <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl border border-border-muted/60 bg-surface-card p-2 shadow-xl" aria-label="Profile menu">
                 <p className="truncate px-3 py-2 text-xs text-text-secondary">{displayName}</p>
                 <div className="my-1 border-t border-border-muted/50" />
+                <Link href="/dashboard" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">Dashboard</Link>
                 <Link href="/profile" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">My Profile</Link>
                 <Link href="/profile#bookings" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">My Bookings</Link>
                 <Link href="/saved" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">Saved Stays</Link>
@@ -155,6 +156,7 @@ export default function Header() {
             {authStatus === "error" && <div className="px-2 py-2"><p className="text-xs text-red-700">{authError || "Sign-in status is unavailable."}</p><button type="button" onClick={() => reloadSession({ clearCurrent: true })} className="mt-2 font-semibold text-primary">Retry</button></div>}
             {authStatus === "guest" && <><Link href="/auth/login" onClick={(event) => handleAuthNavigation(event, "/auth/login")} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Sign in</Link><Link href="/auth/signup" onClick={(event) => handleAuthNavigation(event, "/auth/signup")} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Sign up</Link></>}
             {authStatus === "authenticated" && <>
+              <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Dashboard</Link>
               <Link href="/profile" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">My Profile</Link>
               <Link href="/profile#bookings" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">My Bookings</Link>
               <Link href="/saved" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Saved Stays</Link>
