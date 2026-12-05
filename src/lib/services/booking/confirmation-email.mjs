@@ -8,6 +8,14 @@ function cleanText(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function isValidSender(value) {
+  if (typeof value !== "string" || /[\u0000-\u001f\u007f]/.test(value)) return false;
+  const sender = value.trim();
+  const match = sender.match(/^(?:[^<>\r\n]+\s+)?<([^<>\s]+)>$/);
+  const address = match ? match[1] : sender;
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address);
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -37,7 +45,7 @@ function relatedOne(value) {
 export function getBookingEmailConfiguration(env = process.env) {
   const apiKey = cleanText(env.RESEND_API_KEY);
   const from = cleanText(env.BOOKING_EMAIL_FROM);
-  if (!apiKey || !from) {
+  if (!apiKey || !isValidSender(from)) {
     throw invalid("EMAIL_CONFIG_MISSING", "Booking email delivery is not configured");
   }
   return { apiKey, from };
@@ -73,7 +81,7 @@ export function prepareBookingConfirmationEmail({ booking, userId, recipient, fr
   if (!Number.isInteger(adults) || adults < 1 || !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency)) {
     throw invalid("BOOKING_DETAILS_UNAVAILABLE", "Required payment details are unavailable");
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !sender) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !isValidSender(sender)) {
     throw invalid("EMAIL_CONFIG_MISSING", "Booking email delivery is not configured");
   }
 

@@ -5,27 +5,16 @@ import { AppError } from "@/lib/utils/errors";
 import { getOwnedPrebook } from "@/lib/services/booking/prebook.service";
 import { getHotelBySupplierId } from "@/lib/db/hotels.repo";
 import { createBooking, getBookingByPrebookForUser } from "@/lib/db/bookings.repo";
-import { pricingFromStoredResponse, paymentTypesFromStoredResponse, validatePeople } from "@/lib/services/booking/booking-details";
-
-const MAX_BOOKING_AMOUNT = 9999999999.99;
+import { validatePeople } from "@/lib/services/booking/booking-details";
+import {
+  getValidatedPrebookPrice,
+  LITEAPI_SUPPLIER_PAYMENT_METHOD,
+} from "@/lib/services/booking/payment-architecture.mjs";
 
 function validatePrice(prebook) {
-  const price = pricingFromStoredResponse(prebook.supplier_response);
-  const amountPaise = price ? Math.round(price.amount * 100) : NaN;
-  if (
-    !price ||
-    price.currency !== String(prebook.currency ?? "").trim().toUpperCase() ||
-    Math.round(Number(prebook.supplier_total) * 100) !== amountPaise ||
-    !Number.isSafeInteger(amountPaise) ||
-    amountPaise <= 0 ||
-    price.amount > MAX_BOOKING_AMOUNT ||
-    Math.abs(price.amount * 100 - amountPaise) > 1e-7 ||
-    price.currency !== "INR"
-  ) {
+  const price = getValidatedPrebookPrice(prebook);
+  if (!price) {
     throw new AppError("PREBOOK_PRICE_UNVERIFIED", "The reservation price is not valid for payment", 409);
-  }
-  if (!paymentTypesFromStoredResponse(prebook.supplier_response)?.includes("ACC_CREDIT_CARD")) {
-    throw new AppError("PAYMENT_METHOD_UNAVAILABLE", "This reservation does not support the payment method", 409);
   }
   return price;
 }
@@ -120,7 +109,7 @@ export async function createPendingBookingFromPrebook({ user, prebookId, holder:
     price_validated_at: prebook.confirmed_at ?? prebook.created_at,
     supplier_prebook_id: prebook.supplier_prebook_id,
     supplier_status: null,
-    payment_mode: "ACC_CREDIT_CARD",
+    payment_mode: LITEAPI_SUPPLIER_PAYMENT_METHOD,
     status: "pending_payment",
     payment_status: "unpaid",
     expires_at: prebook.expires_at,

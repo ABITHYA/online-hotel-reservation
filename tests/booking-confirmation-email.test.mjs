@@ -71,6 +71,12 @@ test("email configuration requires server-provided Resend key and sender", () =>
   assert.throws(() => getBookingEmailConfiguration({ RESEND_API_KEY: "", BOOKING_EMAIL_FROM: "" }), {
     code: "EMAIL_CONFIG_MISSING",
   });
+  assert.equal(getBookingEmailConfiguration({ RESEND_API_KEY: "server-key", BOOKING_EMAIL_FROM: "hello@example.test" }).from, "hello@example.test");
+  for (const from of ["", "hello", "Staylane <broken>", "Staylane <hello@example.test>\r\nBcc:attacker@example.test"]) {
+    assert.throws(() => getBookingEmailConfiguration({ RESEND_API_KEY: "server-key", BOOKING_EMAIL_FROM: from }), {
+      code: "EMAIL_CONFIG_MISSING",
+    });
+  }
 });
 
 test("delivery uses stable provider idempotency and succeeds only with a Resend message ID", async () => {
@@ -90,4 +96,7 @@ test("delivery uses stable provider idempotency and succeeds only with a Resend 
   await assert.rejects(deliverBookingConfirmationEmail(email, async () => ({ data: null, error: new Error("provider error") })), {
     code: "EMAIL_DELIVERY_FAILED",
   });
+  await assert.rejects(deliverBookingConfirmationEmail(email, async () => {
+    throw new Error("provider unavailable");
+  }), { code: "EMAIL_DELIVERY_FAILED" });
 });

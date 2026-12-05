@@ -4,11 +4,11 @@ import crypto from "node:crypto";
 import { AppError } from "@/lib/utils/errors";
 import { verifyOfferToken } from "@/lib/security/offerToken";
 import { encryptField, hashField } from "@/lib/security/fieldCrypto";
+import { LITEAPI_PREBOOK_USE_PAYMENT_SDK } from "@/lib/services/booking/payment-architecture.mjs";
 import {
   prebookOffer,
   checkValidatedToken,
-  comparePrebookTerms,
-  getUsePaymentSdk
+  comparePrebookTerms
 } from "@/lib/services/liteapi/prebook";
 import {
   claimPrebook,
@@ -136,9 +136,6 @@ export async function createPrebook({ user, offerToken, acceptChange }) {
 
   checkValidatedToken(payload, { acceptChange });
 
-  // Fail before contacting LiteAPI if the setting is missing
-  const usePaymentSdk = getUsePaymentSdk();
-
   const snapshot = payload.snapshot;
   const tokenHash = crypto
     .createHash("sha256")
@@ -169,7 +166,7 @@ export async function createPrebook({ user, offerToken, acceptChange }) {
   try {
     result = await prebookOffer({
       offerId: snapshot.offerId,
-      usePaymentSdk
+      usePaymentSdk: LITEAPI_PREBOOK_USE_PAYMENT_SDK
     });
   } catch (e) {
     await markPrebookFailed(row.id, {

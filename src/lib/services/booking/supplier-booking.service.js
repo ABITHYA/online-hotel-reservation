@@ -12,6 +12,10 @@ import {
 } from "@/lib/db/bookingSupplierPayloads.repo";
 import { transitionPrebook } from "@/lib/db/prebooks.repo";
 import { validateGuestRoomMapping } from "@/lib/services/booking/guest-room-mapping.mjs";
+import {
+  getValidatedPrebookPrice,
+  LITEAPI_SUPPLIER_PAYMENT_METHOD,
+} from "@/lib/services/booking/payment-architecture.mjs";
 
 const cleanText = (value, max) =>
   typeof value === "string" && value.trim() && value.trim().length <= max
@@ -22,24 +26,6 @@ const validEmail = (value) =>
   typeof value === "string" &&
   value.length <= 254 &&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-
-function paymentTypesFromStoredResponse(value, depth = 0) {
-  if (!value || typeof value !== "object" || depth > 8) return null;
-  if (Array.isArray(value.paymentTypes)) return value.paymentTypes;
-  for (const child of Object.values(value)) {
-    const found = paymentTypesFromStoredResponse(child, depth + 1);
-    if (found) return found;
-  }
-  return null;
-}
-
-function pricingFromStoredResponse(value) {
-  const data = value?.data ?? value;
-  const amount = Number(data?.price);
-  const currency = typeof data?.currency === "string" ? data.currency.trim().toUpperCase() : "";
-  if (!Number.isFinite(amount) || amount < 0 || !/^[A-Z]{3}$/.test(currency)) return null;
-  return { amount, currency };
-}
 
 function validatePeople(holderInput, guestsInput, rooms) {
   const holder = {
@@ -169,10 +155,8 @@ export async function createSupplierBooking({ user, bookingId }) {
     return moveToReview("payment_verified", "Supplier booking is not available in this environment", "Supplier booking configuration is unavailable");
   }
 
-  const paymentTypes = paymentTypesFromStoredResponse(prebook.supplier_response);
-  const validatedPrice = pricingFromStoredResponse(prebook.supplier_response);
+  const validatedPrice = getValidatedPrebookPrice(prebook);
   if (
-    !paymentTypes?.includes("ACC_CREDIT_CARD") ||
     !validatedPrice ||
     validatedPrice.currency !== String(booking.currency ?? "").trim().toUpperCase() ||
     Math.round(validatedPrice.amount * 100) !== Math.round(Number(booking.amount) * 100) ||
@@ -219,7 +203,7 @@ export async function createSupplierBooking({ user, bookingId }) {
           clientReference: booking.reference,
           holder: { firstName: holder.firstName, lastName: holder.lastName, email: holder.email, phone: holder.phone },
           guests,
-          payment: { method: "ACC_CREDIT_CARD" },
+          payment: { method: LITEAPI_SUPPLIER_PAYMENT_METHOD },
         },
         timeoutMs: 30000,
       });
