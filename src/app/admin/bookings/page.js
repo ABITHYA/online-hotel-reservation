@@ -1,255 +1,80 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-export default function AdminBookingsPage() {
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [statusUpdates, setStatusUpdates] = useState({});
-const [savingId, setSavingId] = useState(null);
+const statuses = ["", "pending_payment", "payment_verified", "confirming", "confirmed", "failed", "needs_review", "cancelled"];
 
-  useEffect(() => {
-    async function loadBookings() {
-      try {
-        const response = await fetch("/api/admin/bookings");
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(
-            result.message || "Failed to load bookings"
-          );
-        }
-
-        setBookings(result.data?.bookings || []);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadBookings();
-  }, []);
-  async function saveBookingStatus(bookingId) {
-  const newStatus = statusUpdates[bookingId];
-
-  if (!newStatus) {
-    alert("Please select a booking status.");
-    return;
-  }
-
-  try {
-    setSavingId(bookingId);
-
-    const response = await fetch("/api/admin/bookings", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        id: bookingId,
-        status: newStatus,
-      }),
-    });
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(
-        result.error?.message || "Could not update booking status"
-      );
-    }
-
-    setBookings((currentBookings) =>
-      currentBookings.map((booking) =>
-        booking.id === bookingId
-          ? { ...booking, status: newStatus }
-          : booking
-      )
-    );
-
-    alert("Booking status updated successfully!");
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    setSavingId(null);
-  }
+async function requestBookings(page, status) {
+  const query = new URLSearchParams({ page: String(page) });
+  if (status) query.set("status", status);
+  const response = await fetch(`/api/admin/bookings?${query}`, { credentials: "same-origin", cache: "no-store" });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success !== true) throw new Error(payload?.error?.message || "Could not load bookings.");
+  return payload.data;
 }
 
-  function getRelation(value) {
-    if (Array.isArray(value)) {
-      return value[0] || {};
+export default function AdminBookingsPage() {
+  const [data, setData] = useState(null);
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState("");
+  const [state, setState] = useState("loading");
+  const [error, setError] = useState("");
+  const [reasonById, setReasonById] = useState({});
+  const [actingId, setActingId] = useState(null);
+  const load = useCallback(async (requestedPage = page, requestedFilter = filter) => {
+    setState("loading");
+    setError("");
+    try { setData(await requestBookings(requestedPage, requestedFilter)); setState("ready"); }
+    catch (cause) { setError(cause.message); setState("error"); }
+  }, [filter, page]);
+  useEffect(() => {
+    let active = true;
+    requestBookings(page, filter)
+      .then((result) => { if (active) { setData(result); setState("ready"); setError(""); } })
+      .catch((cause) => { if (active) { setError(cause.message); setState("error"); } });
+    return () => { active = false; };
+  }, [page, filter]);
+  const pageCount = Math.max(1, Math.ceil((data?.pagination.total ?? 0) / (data?.pagination.limit ?? 25)));
+
+  async function reconcile(bookingId) {
+    const reason = reasonById[bookingId]?.trim();
+    if (!reason) { setError("Enter a reason before requesting reconciliation."); return; }
+    setActingId(bookingId);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/bookings/reconcile-supplier", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId, reason }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success !== true || payload?.data?.reconciled !== true) {
+        throw new Error(payload?.error?.message || "Booking is not eligible for reconciliation. Refresh and review its current state.");
+      }
+      await load(page, filter);
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setActingId(null);
     }
-
-    return value || {};
-  }
-
-  if (loading) {
-    return <p className="p-6">Loading bookings...</p>;
-  }
-
-  if (error) {
-    return (
-      <div className="p-6">
-        <p className="text-red-600">{error}</p>
-      </div>
-    );
   }
 
   return (
-    <main className="p-6">
-      <h1 className="mb-2 text-2xl font-bold">
-        Booking Management
-      </h1>
-
-      <p className="mb-6 text-gray-600">
-        View and manage all hotel bookings.
-      </p>
-
-      <div className="mb-4 rounded-lg border p-4">
-        <p className="text-sm text-gray-500">
-          Total Bookings
-        </p>
-        <p className="text-2xl font-bold">
-          {bookings.length}
-        </p>
-      </div>
-
-      {bookings.length === 0 ? (
-        <p>No bookings found.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full min-w-[900px] text-left text-sm">
-            <thead className="bg-gray-100">
-              <tr>
-                <th className="p-3">Reference</th>
-                <th className="p-3">Customer</th>
-                <th className="p-3">Hotel</th>
-                <th className="p-3">Check-in</th>
-                <th className="p-3">Check-out</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Payment</th>
-                <th className="p-3">Amount</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {bookings.map((booking) => {
-                const profile = getRelation(
-                  booking.profiles
-                );
-
-                const hotel = getRelation(
-                  booking.hotels
-                );
-
-                const customerName =
-                  `${booking.holder_first_name || ""} ${
-                    booking.holder_last_name || ""
-                  }`.trim() ||
-                  profile.full_name ||
-                  "Customer";
-
-                const customerEmail =
-                  booking.holder_email ||
-                  profile.email ||
-                  "—";
-
-                const hotelName =
-                  hotel.name || "Hotel";
-
-                const hotelLocation = [
-                  hotel.city,
-                  hotel.country,
-                ]
-                  .filter(Boolean)
-                  .join(", ");
-
-                return (
-                  <tr
-                    key={booking.id}
-                    className="border-t"
-                  >
-                    <td className="p-3 font-medium">
-                      {booking.reference || "—"}
-                    </td>
-
-                    <td className="p-3">
-                      <div>{customerName}</div>
-                      <div className="text-gray-500">
-                        {customerEmail}
-                      </div>
-                    </td>
-
-                    <td className="p-3">
-                      <div>{hotelName}</div>
-                      <div className="text-gray-500">
-                        {hotelLocation}
-                      </div>
-                    </td>
-
-                    <td className="p-3">
-                      {booking.check_in || "—"}
-                    </td>
-
-                    <td className="p-3">
-                      {booking.check_out || "—"}
-                    </td>
-
-                    <td className="p-3">
-  <div className="flex flex-col gap-2">
-    <select
-      className="rounded border p-2"
-      value={
-        statusUpdates[booking.id] ??
-        booking.status ??
-        "pending_payment"
-      }
-      onChange={(event) =>
-        setStatusUpdates((current) => ({
-          ...current,
-          [booking.id]: event.target.value,
-        }))
-      }
-    >
-      <option value="pending_payment">Pending Payment</option>
-      <option value="payment_verified">Payment Verified</option>
-      <option value="confirming">Confirming</option>
-      <option value="confirmed">Confirmed</option>
-      <option value="failed">Failed</option>
-      <option value="needs_review">Needs Review</option>
-      <option value="cancelled">Cancelled</option>
-    </select>
-
-    <button
-      className="rounded bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
-      disabled={savingId === booking.id}
-      onClick={() => saveBookingStatus(booking.id)}
-    >
-      {savingId === booking.id
-        ? "Saving..."
-        : "Save Status"}
-    </button>
-  </div>
-</td>
-
-                    <td className="p-3">
-                      {booking.payment_status || "—"}
-                    </td>
-
-                    <td className="p-3">
-                      {booking.amount != null
-                        ? `${booking.currency || ""} ${booking.amount}`
-                        : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:py-12">
+      <header className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Administration</p><h1 className="mt-2 font-serif text-3xl font-semibold text-on-surface sm:text-4xl">Bookings</h1><p className="mt-2 text-sm text-text-secondary">Booking and payment states are read-only here. Supplier reconciliation uses the audited admin endpoint.</p></div><div className="flex gap-2"><select aria-label="Filter bookings by status" value={filter} onChange={(event) => { setPage(1); setFilter(event.target.value); }} className="rounded-xl border border-border-muted bg-surface-card px-3 py-2 text-sm"><option value="">All statuses</option>{statuses.slice(1).map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select><button type="button" onClick={() => load(page, filter)} className="rounded-xl border border-border-muted/60 bg-surface-card px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-sand">Refresh</button></div></header>
+      {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {state === "loading" && <p role="status" className="rounded-2xl bg-surface-card p-6 text-sm text-text-secondary">Loading bookings…</p>}
+      {state === "error" && <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"><p>Bookings could not be loaded.</p><button type="button" onClick={() => load(page, filter)} className="mt-3 font-semibold underline">Try again</button></div>}
+      {state === "ready" && data?.bookings.length === 0 && <div className="rounded-2xl border border-dashed border-border-muted bg-surface-card p-8 text-center text-sm text-text-secondary">No bookings match this filter.</div>}
+      {state === "ready" && data?.bookings.length > 0 && <>
+        <div className="space-y-4">{data.bookings.map((booking) => <article key={booking.id} className="rounded-2xl border border-border-muted/60 bg-surface-card p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold text-on-surface">{booking.reference}</h2><p className="mt-1 text-sm text-text-secondary">{booking.hotelName} · {booking.customerName}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-surface-sand px-3 py-1 text-xs font-semibold">{booking.bookingStatus.replaceAll("_", " ")}</span><span className="rounded-full bg-surface-sand px-3 py-1 text-xs font-semibold">Payment: {booking.paymentStatus.replaceAll("_", " ")}</span></div></div>
+          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3"><div><dt className="text-xs text-text-secondary">Stay</dt><dd>{booking.checkIn || "—"} – {booking.checkOut || "—"}</dd></div><div><dt className="text-xs text-text-secondary">Occupancy</dt><dd>{booking.adults} adults{booking.children ? `, ${booking.children} children` : ""} · {booking.rooms} {booking.rooms === 1 ? "room" : "rooms"}</dd></div><div><dt className="text-xs text-text-secondary">Created</dt><dd>{booking.createdAt ? new Date(booking.createdAt).toLocaleString("en-IN") : "—"}</dd></div></dl>
+          {booking.bookingStatus === "confirming" && <div className="mt-5 border-t border-border-muted/50 pt-4"><p className="text-sm font-semibold text-on-surface">Manual stale-booking reconciliation</p><p className="mt-1 text-xs text-text-secondary">The server checks staleness and supplier evidence. This action can only move an eligible booking to needs review.</p><div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={reasonById[booking.id] ?? ""} onChange={(event) => setReasonById((current) => ({ ...current, [booking.id]: event.target.value }))} maxLength={500} aria-label={`Reconciliation reason for ${booking.reference}`} placeholder="Reason for reconciliation" className="min-w-0 flex-1 rounded-xl border border-border-muted bg-white px-3 py-2 text-sm"/><button type="button" disabled={actingId !== null || !reasonById[booking.id]?.trim()} onClick={() => reconcile(booking.id)} className="rounded-xl border border-border-muted px-4 py-2 text-sm font-semibold text-on-surface disabled:opacity-50">{actingId === booking.id ? "Checking…" : "Review stale booking"}</button></div></div>}
+        </article>)}</div>
+        <footer className="mt-5 flex items-center justify-between text-sm"><span className="text-text-secondary">{data.pagination.total} bookings · Page {page} of {pageCount}</span><div className="flex gap-2"><button type="button" disabled={page <= 1 || state === "loading"} onClick={() => setPage((value) => value - 1)} className="rounded-lg border border-border-muted bg-surface-card px-3 py-1.5 disabled:opacity-50">Previous</button><button type="button" disabled={page >= pageCount || state === "loading"} onClick={() => setPage((value) => value + 1)} className="rounded-lg border border-border-muted bg-surface-card px-3 py-1.5 disabled:opacity-50">Next</button></div></footer>
+      </>}
     </main>
   );
 }

@@ -3,6 +3,11 @@
 import { useState } from "react";
 
 export default function LoyaltyAndNotificationsSection({ loyalty, onShowToast }) {
+  const points = Number.isFinite(loyalty?.points) ? loyalty.points : null;
+  const target = Number.isFinite(loyalty?.nextTierTarget) ? loyalty.nextTierTarget : null;
+  const progress = Number.isFinite(loyalty?.progressPercentage)
+    ? Math.max(0, Math.min(100, loyalty.progressPercentage))
+    : null;
   const [notifications, setNotifications] = useState({
     bookingAlerts: { email: true, sms: true, whatsapp: true },
     flashDeals: { email: true, sms: false, whatsapp: true },
@@ -22,8 +27,8 @@ export default function LoyaltyAndNotificationsSection({ loyalty, onShowToast })
 
   return (
     <div className="flex flex-col gap-8">
-      {/* Loyalty & Staylane Points Card */}
-      <div className="bg-surface-card rounded-3xl p-6 md:p-8 shadow-sm border border-border-muted/60 flex flex-col gap-6">
+      {/* Show loyalty only when a real backend model supplies a balance. */}
+      {points !== null && <div className="bg-surface-card rounded-3xl p-6 md:p-8 shadow-sm border border-border-muted/60 flex flex-col gap-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-badge-amber-subtle text-tertiary flex items-center justify-center shadow-sm">
@@ -32,44 +37,40 @@ export default function LoyaltyAndNotificationsSection({ loyalty, onShowToast })
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-serif text-xl font-semibold text-on-surface">Staylane Heritage Club</h3>
-                <span className="bg-badge-amber-subtle text-tertiary font-bold text-xs px-2.5 py-0.5 rounded-full">
-                  {loyalty?.tier || "Gold Patron"}
-                </span>
+                {loyalty?.tier && <span className="bg-badge-amber-subtle text-tertiary font-bold text-xs px-2.5 py-0.5 rounded-full">{loyalty.tier}</span>}
               </div>
               <p className="text-xs text-text-secondary mt-0.5">
-                Earn 10 points for every ₹100 spent at verified Indian palaces, coastal retreats, and overseas stays.
+                Your current rewards balance.
               </p>
             </div>
           </div>
 
           <div className="text-left sm:text-right">
             <span className="font-serif text-3xl font-bold text-primary">
-              {loyalty?.points?.toLocaleString("en-IN") || "12,450"}
+              {points.toLocaleString("en-IN")}
             </span>
             <span className="text-xs text-text-secondary block">Available Staylane Points</span>
           </div>
         </div>
 
         {/* Tier Progress Bar */}
-        <div className="space-y-2 bg-surface-sand/50 p-4 rounded-2xl border border-border-muted/40">
+        {target !== null && target > points && <div className="space-y-2 bg-surface-sand/50 p-4 rounded-2xl border border-border-muted/40">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-on-surface">Current: {loyalty?.tier}</span>
-            <span className="text-text-secondary font-medium">
-              Next Tier: <strong>{loyalty?.nextTier}</strong> (15,000 pts)
-            </span>
+            {loyalty?.nextTier && <span className="text-text-secondary font-medium">Next tier: <strong>{loyalty.nextTier}</strong> ({target.toLocaleString("en-IN")} pts)</span>}
           </div>
 
           <div className="w-full h-3 bg-surface-sand rounded-full overflow-hidden relative">
             <div
               className="h-full bg-primary rounded-full transition-all duration-500"
-              style={{ width: `${loyalty?.progressPercentage || 83}%` }}
+              style={{ width: `${progress ?? Math.min(100, (points / target) * 100)}%` }}
             />
           </div>
 
           <p className="text-[11px] text-text-secondary">
-            Only 2,550 points needed to unlock <strong>Royal Club Member</strong> status and complimentary room upgrades.
+            {(target - points).toLocaleString("en-IN")} points to the next tier.
           </p>
-        </div>
+        </div>}
 
         {/* Benefits List */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
@@ -80,7 +81,7 @@ export default function LoyaltyAndNotificationsSection({ loyalty, onShowToast })
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Notification Preferences */}
       <div className="bg-surface-card rounded-3xl p-6 md:p-8 shadow-sm border border-border-muted/60 flex flex-col gap-6">

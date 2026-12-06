@@ -1,12 +1,13 @@
-﻿import { redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getCustomerDashboardRedirect } from "@/lib/services/dashboard/customer-dashboard.mjs";
 
-export default async function DashboardLayout({ children }) {
+export const dynamic = "force-dynamic";
+
+export default async function CustomerDashboardLayout({ children }) {
   const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const redirectTo = getCustomerDashboardRedirect(user);
+  if (redirectTo) redirect(redirectTo);
 
   return children;
 }

@@ -1,20 +1,15 @@
 
+
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getConfirmFailureDestination,
+  POST_AUTH_NEXT_COOKIE,
+  resolveConfirmDestination,
+} from "../recovery-flow.mjs";
 
 export const dynamic = "force-dynamic";
-
-function safeNext(value) {
-  if (
-    !value ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.includes("\\")
-  ) {
-    return "/";
-  }
-  return value;
-}
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -29,47 +24,63 @@ export async function GET(request) {
     });
 
     return NextResponse.redirect(
-      `${origin}/login?error=${encodeURIComponent(errorCode || authError)}`
+      new URL(
+        `/login?error=${encodeURIComponent(errorCode || authError)}`,
+        origin
+      )
     );
   }
 
   const code = searchParams.get("code");
+  const flowId = searchParams.get("sb_flow_id");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
 
-  const next = safeNext(
-    searchParams.get("next") ||
-      (type === "recovery" ? "/reset-password" : "/")
+  const cookieStore = await cookies();
+  const requestedNext =
+    searchParams.get("next") ??
+    cookieStore.get(POST_AUTH_NEXT_COOKIE)?.value;
+
+  const destination = resolveConfirmDestination(
+    type,
+    requestedNext,
+    Boolean(code)
   );
 
-  const supabase = await createSupabaseServerClient();
+  if (!destination || (!code && !(tokenHash && type))) {
+    cookieStore.delete(POST_AUTH_NEXT_COOKIE);
 
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-
-    if (error) {
-      console.error("Supabase code exchange failed:", error.message);
-      return NextResponse.redirect(
-        `${origin}/login?error=confirm_failed`
-      );
-    }
-  } else if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({
-      type,
-      token_hash: tokenHash,
-    });
-
-    if (error) {
-      console.error("Supabase OTP verification failed:", error.message);
-      return NextResponse.redirect(
-        `${origin}/login?error=confirm_failed`
-      );
-    }
-  } else {
     return NextResponse.redirect(
-      `${origin}/login?error=invalid_link`
+      new URL(getConfirmFailureDestination(type, requestedNext), origin)
     );
   }
 
-  return NextResponse.redirect(`${origin}${next}`);
+  const supabase = await createSupabaseServerClient();
+
+  const { error } = code
+    ? await supabase.auth.exchangeCodeForSession(
+        code,
+        flowId ? { flowId } : undefined
+      )
+    : await supabase.auth.verifyOtp({
+        type,
+        token_hash: tokenHash,
+      });
+
+  if (error) {
+    console.error("Supabase confirmation failed:", {
+      message: error.message,
+      code: error.code,
+    });
+
+    cookieStore.delete(POST_AUTH_NEXT_COOKIE);
+
+    return NextResponse.redirect(
+      new URL(getConfirmFailureDestination(type, requestedNext), origin)
+    );
+  }
+
+  cookieStore.delete(POST_AUTH_NEXT_COOKIE);
+
+  return NextResponse.redirect(new URL(destination, origin));
 }

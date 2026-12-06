@@ -1,224 +1,86 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 
-export default function AdminDashboardPage() {
-  const [statistics, setStatistics] = useState({
-    users: 0,
-    bookings: 0,
-    hotels: 0,
-    reviews: 0,
-  });
+async function loadDashboard() {
+  const response = await fetch("/api/admin/dashboard", { credentials: "same-origin", cache: "no-store" });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success !== true) {
+    throw new Error(payload?.error?.message || "Could not load the admin dashboard.");
+  }
+  return payload.data;
+}
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    async function loadDashboard() {
-      try {
-        const response = await fetch("/api/admin/dashboard", {
-          cache: "no-store",
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(
-            result.error?.message || "Could not load dashboard"
-          );
-        }
-
-        setStatistics(result.data.statistics);
-      } catch (err) {
-        setError(err.message || "Something went wrong");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadDashboard();
-  }, []);
-
-  const cards = [
-    {
-      title: "Total Users",
-      value: statistics.users,
-      description: "Registered customers",
-    },
-    {
-      title: "Total Bookings",
-      value: statistics.bookings,
-      description: "All hotel bookings",
-    },
-    {
-      title: "Total Hotels",
-      value: statistics.hotels,
-      description: "Hotels in the database",
-    },
-    {
-      title: "Total Reviews",
-      value: statistics.reviews,
-      description: "Customer reviews",
-    },
-  ];
-
+function Metric({ label, value }) {
   return (
-    <main style={styles.container}>
-      <header style={styles.header}>
-        <div>
-          <p style={styles.label}>ADMIN PANEL</p>
-          <h1 style={styles.heading}>Dashboard Overview</h1>
-          <p style={styles.subtitle}>
-            Manage your hotel booking portal.
-          </p>
-        </div>
-      </header>
-
-      {error && <p style={styles.error}>{error}</p>}
-
-      {loading ? (
-        <p>Loading dashboard statistics...</p>
-      ) : (
-        <section style={styles.grid}>
-          {cards.map((card) => (
-            <article key={card.title} style={styles.card}>
-              <p style={styles.cardTitle}>{card.title}</p>
-              <h2 style={styles.number}>{card.value}</h2>
-              <p style={styles.cardDescription}>
-                {card.description}
-              </p>
-            </article>
-          ))}
-        </section>
-      )}
-
-      <section style={styles.management}>
-        <h2 style={styles.sectionTitle}>Management</h2>
-
-        <Link href="/admin/reviews" style={styles.linkCard}>
-          <div>
-            <h3 style={styles.linkTitle}>Review Moderation</h3>
-            <p style={styles.linkDescription}>
-              View, publish, or hide customer reviews.
-            </p>
-          </div>
-
-          <span style={styles.arrow}>→</span>
-        </Link>
-                <Link href="/admin/bookings" style={styles.linkCard}>
-          <div>
-            <h3 style={styles.linkTitle}>Booking Management</h3>
-            <p style={styles.linkDescription}>
-              View all hotel bookings and payment statuses.
-            </p>
-          </div>
-
-          <span style={styles.arrow}>→</span>
-               </Link>
-
-        <Link href="/admin/users" style={styles.linkCard}>
-          <div>
-            <h3 style={styles.linkTitle}>User Management</h3>
-            <p style={styles.linkDescription}>
-              View registered customers and their account details.
-            </p>
-          </div>
-
-          <span style={styles.arrow}>→</span>
-        </Link>
-      </section>
-    </main>
+    <div className="rounded-2xl border border-border-muted/60 bg-surface-card p-5 shadow-sm">
+      <p className="text-sm text-text-secondary">{label}</p>
+      <p className="mt-2 text-3xl font-semibold text-on-surface">{value ?? "—"}</p>
+    </div>
   );
 }
 
-const styles = {
-  container: {
-    maxWidth: "1100px",
-    margin: "40px auto",
-    padding: "24px",
-    fontFamily: "Arial, sans-serif",
-  },
-  header: {
-    marginBottom: "32px",
-  },
-  label: {
-    color: "#64748b",
-    fontSize: "13px",
-    fontWeight: "bold",
-    letterSpacing: "2px",
-  },
-  heading: {
-    fontSize: "32px",
-    margin: "8px 0",
-  },
-  subtitle: {
-    color: "#64748b",
-    margin: 0,
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-    gap: "20px",
-  },
-  card: {
-    background: "white",
-    border: "1px solid #e2e8f0",
-    borderRadius: "14px",
-    padding: "24px",
-    boxShadow: "0 3px 12px rgba(0,0,0,0.04)",
-  },
-  cardTitle: {
-    color: "#64748b",
-    margin: 0,
-    fontSize: "15px",
-  },
-  number: {
-    fontSize: "36px",
-    margin: "14px 0",
-    color: "#0f172a",
-  },
-  cardDescription: {
-    color: "#94a3b8",
-    margin: 0,
-    fontSize: "13px",
-  },
-  management: {
-    marginTop: "40px",
-  },
-  sectionTitle: {
-    fontSize: "22px",
-    marginBottom: "18px",
-  },
-  linkCard: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "16px",
-    padding: "22px",
-    border: "1px solid #e2e8f0",
-    borderRadius: "12px",
-    background: "white",
-    color: "inherit",
-    textDecoration: "none",
-  },
-  linkTitle: {
-    margin: 0,
-    fontSize: "18px",
-  },
-  linkDescription: {
-    margin: "8px 0 0",
-    color: "#64748b",
-  },
-  arrow: {
-    fontSize: "26px",
-    color: "#64748b",
-  },
-  error: {
-    padding: "12px",
-    background: "#fee2e2",
-    color: "#991b1b",
-    borderRadius: "8px",
-  },
-};
+export default function AdminDashboardPage() {
+  const [data, setData] = useState(null);
+  const [state, setState] = useState("loading");
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setState("loading");
+    setError("");
+    try {
+      setData(await loadDashboard());
+      setState("ready");
+    } catch (cause) {
+      setError(cause.message);
+      setState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadDashboard()
+      .then((result) => { if (active) { setData(result); setState("ready"); } })
+      .catch((cause) => { if (active) { setError(cause.message); setState("error"); } });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:py-12">
+      <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Administration</p>
+          <h1 className="mt-2 font-serif text-3xl font-semibold text-on-surface sm:text-4xl">Dashboard</h1>
+          <p className="mt-2 text-sm text-text-secondary">Live counts and recent booking activity.</p>
+        </div>
+        <button type="button" onClick={load} className="rounded-xl border border-border-muted/60 bg-surface-card px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-sand">Refresh</button>
+      </header>
+
+      {state === "loading" && <p role="status" className="rounded-2xl bg-surface-card p-6 text-sm text-text-secondary">Loading dashboard…</p>}
+      {state === "error" && <section className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"><p role="alert">{error}</p><button type="button" onClick={load} className="mt-3 font-semibold underline">Try again</button></section>}
+      {state === "ready" && data && (
+        <>
+          <section aria-label="Platform counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <Metric label="Users" value={data.counts.users} />
+            <Metric label="Hotels" value={data.counts.hotels} />
+            <Metric label="Bookings" value={data.counts.bookings} />
+            <Metric label="Awaiting payment" value={data.counts.awaitingPayment} />
+            <Metric label="Supplier confirmation in progress" value={data.counts.confirming} />
+            <Metric label="Pending reviews" value={data.reviewsAvailable ? data.counts.pendingReviews : "Migration required"} />
+          </section>
+          {!data.reviewsAvailable && <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Review counts are unavailable until the Phase 14 reviews migration is applied.</p>}
+          <section className="mt-8 rounded-2xl border border-border-muted/60 bg-surface-card p-5 shadow-sm sm:p-6">
+            <h2 className="font-serif text-xl font-semibold text-on-surface">Recent bookings</h2>
+            {data.recentBookings.length === 0 ? <p className="mt-4 text-sm text-text-secondary">No bookings yet.</p> : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[620px] text-left text-sm">
+                  <thead className="text-xs uppercase text-text-secondary"><tr><th className="py-2 pr-4">Reference</th><th className="py-2 pr-4">Hotel</th><th className="py-2 pr-4">Dates</th><th className="py-2 pr-4">Booking</th><th className="py-2">Payment</th></tr></thead>
+                  <tbody>{data.recentBookings.map((booking) => <tr key={booking.id} className="border-t border-border-muted/50"><td className="py-3 pr-4 font-medium">{booking.reference}</td><td className="py-3 pr-4">{booking.hotelName}</td><td className="py-3 pr-4">{booking.checkIn || "—"} – {booking.checkOut || "—"}</td><td className="py-3 pr-4">{booking.bookingStatus}</td><td className="py-3">{booking.paymentStatus}</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

@@ -2,26 +2,12 @@
 import "server-only";
 
 import { liteapiRequest } from "./client";
-import { num, str } from "./normalize";
 import { AppError } from "@/lib/utils/errors";
-// UNVERIFIED SWITCH: where the prebook response reports the price.
-// Price checks stay OFF until verified from a real sandbox response.
-export const PREBOOK_PATHS = { total: null, currency: null };
+import { extractPrebookTerms, PREBOOK_PATHS, readPath } from "./prebook-terms.mjs";
+
+export { PREBOOK_PATHS, readPath };
 
 const DROP_KEY = /^(secretKey|transactionId)$|secret|password/i;
-
-export function readPath(obj, path) {
-  if (!path) return undefined;
-
-  let cur = obj;
-
-  for (const part of path.replace(/\[(\d+)\]/g, ".$1").split(".")) {
-    if (cur === null || typeof cur !== "object") return undefined;
-    cur = cur[part];
-  }
-
-  return cur;
-}
 
 export function findString(value, key, depth = 0) {
   if (!value || typeof value !== "object" || depth > 8) return null;
@@ -60,17 +46,6 @@ export function sanitizeResponse(value, depth = 0) {
   return typeof value === "string" && value.length > 500
     ? value.slice(0, 500)
     : value;
-}
-
-// A deliberate choice, never a default: the payment model decides this
-export function getUsePaymentSdk() {
-  const raw = (process.env.PREBOOK_USE_PAYMENT_SDK || "").trim().toLowerCase();
-
-  if (raw !== "true" && raw !== "false") {
-    throw new AppError("CONFIG_MISSING", "Server configuration is incomplete", 500);
-  }
-
-  return raw === "true";
 }
 
 // The token must be validated, and changed terms must be explicitly accepted
@@ -129,17 +104,9 @@ export function normalizePrebookResponse(raw, paths = PREBOOK_PATHS) {
   const prebookId = findString(raw, "prebookId");
   if (!prebookId) throw invalid();
 
-  let terms = null;
-
-  if (paths?.total) {
-    const total = num(readPath(raw, paths.total));
-
-    if (total !== null) {
-      terms = {
-        total,
-        currency: paths.currency ? str(readPath(raw, paths.currency)) : null
-      };
-    }
+  const terms = extractPrebookTerms(raw, paths);
+  if (paths?.total && !terms) {
+    throw invalid();
   }
 
   return {
@@ -153,7 +120,15 @@ export function normalizePrebookResponse(raw, paths = PREBOOK_PATHS) {
 
 // Compares supplier price, if configured, with the validated snapshot
 export function comparePrebookTerms(snapshot, terms) {
-  if (!terms) return { verified: false, changes: [] };
+  if (
+    !terms ||
+    !Number.isFinite(terms.total) ||
+    terms.total <= 0 ||
+    typeof terms.currency !== "string" ||
+    !/^[A-Z]{3}$/.test(terms.currency)
+  ) {
+    return { verified: false, changes: [] };
+  }
 
   const expected = snapshot.price.supplierTotal;
   const changes = [];

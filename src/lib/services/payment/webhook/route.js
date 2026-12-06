@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 import {
-  recordWebhookEvent,
+  claimWebhookEvent,
   markWebhookProcessed,
   markWebhookFailed,
 } from "@/lib/db/webhookEvents.repo";
@@ -11,6 +11,8 @@ import {
   confirmBookingPayment,
   markPaymentFailed,
 } from "@/lib/db/payments.repo";
+import { getBookingById } from "@/lib/db/bookings.repo";
+import { createSupplierBooking } from "@/lib/services/booking/supplier-booking.service";
 
 import { AppError } from "@/lib/utils/errors";
 import { ok, fail } from "@/lib/utils/response";
@@ -38,6 +40,7 @@ function verifyWebhookSignature(body, signature, secret) {
 
 export async function POST(request) {
   let eventId;
+  let processingToken;
 
   try {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -88,14 +91,22 @@ export async function POST(request) {
       );
     }
 
-    const recorded = await recordWebhookEvent({
+    const claimed = await claimWebhookEvent({
       eventId,
       event: payload,
+      token: crypto.randomUUID(),
     });
 
-    if (!recorded.isNew) {
+    if (claimed.claim_state === "processed") {
       return ok({ received: true, duplicate: true });
     }
+    if (!claimed.claimed || claimed.claim_state !== "claimed") {
+      return Response.json(
+        { success: false, error: { code: "WEBHOOK_BUSY", message: "Webhook event is being processed; retry later" } },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
+    }
+    processingToken = claimed.token;
 
     try {
       if (event === "payment.captured") {
@@ -126,8 +137,23 @@ export async function POST(request) {
         });
 
         if (!confirmed) {
-          throw new Error("Booking payment could not be confirmed");
+          const latestPayment = await getPaymentByOrderId(payment.order_id);
+          if (
+            latestPayment?.status !== "paid" ||
+            latestPayment.razorpay_payment_id !== payment.id
+          ) {
+            throw new Error("Booking payment could not be confirmed");
+          }
         }
+
+        const booking = await getBookingById(storedPayment.booking_id);
+        if (!booking?.user_id) {
+          throw new Error("Paid booking was not found");
+        }
+        await createSupplierBooking({
+          user: { id: booking.user_id },
+          bookingId: booking.id,
+        });
       }
 
       if (event === "payment.failed") {
@@ -144,11 +170,16 @@ export async function POST(request) {
         });
       }
 
-      await markWebhookProcessed(eventId);
+      const completed = await markWebhookProcessed(eventId, processingToken);
+      if (!completed) {
+        throw new AppError("WEBHOOK_CLAIM_LOST", "Webhook processing claim expired", 503);
+      }
 
       return ok({ received: true });
     } catch (error) {
-      await markWebhookFailed(eventId, error.message);
+      if (processingToken) {
+        await markWebhookFailed(eventId, processingToken, error.message).catch(() => false);
+      }
       throw error;
     }
   } catch (error) {

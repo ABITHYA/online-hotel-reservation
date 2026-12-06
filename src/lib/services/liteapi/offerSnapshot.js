@@ -14,6 +14,7 @@ export function toSnapshot(offer) {
   const rooms = [...(offer.rooms ?? [])]
     .sort((a, b) => (a.occupancyNumber ?? 0) - (b.occupancyNumber ?? 0))
     .map((room) => ({
+      occupancyNumber: room.occupancyNumber ?? null,
       name: room.name ?? null,
       boardType: room.boardType ?? null,
       boardName: room.boardName ?? null,

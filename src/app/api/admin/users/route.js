@@ -1,35 +1,21 @@
-
 import { requireAdmin } from "@/lib/auth/session";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { AppError } from "@/lib/utils/errors";
-import { ok, fail } from "@/lib/utils/response";
+import { listAdminUsers } from "@/lib/db/admin.repo";
+import { mapAdminUser, parseAdminPagination, withAdminAuthorization } from "@/lib/services/admin/admin-data.mjs";
+import { fail, ok } from "@/lib/utils/response";
 
 export const dynamic = "force-dynamic";
 
-// GET: Admin can view registered users
-export async function GET() {
+export async function GET(request) {
   try {
-    await requireAdmin();
-
-    const { data, error } = await getSupabaseAdmin()
-      .from("profiles")
-      .select("id, email, full_name, phone, role, created_at")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      console.error("[admin users GET error]", error);
-
-      throw new AppError(
-        "DB_ERROR",
-        "Could not load users",
-        500
-      );
-    }
-
-    return ok({
-      users: data || [],
+    const result = await withAdminAuthorization(requireAdmin, async () => {
+      const pagination = parseAdminPagination(new URL(request.url).searchParams);
+      return { ...await listAdminUsers(pagination), pagination };
     });
-  } catch (e) {
-    return fail(e);
+    return ok({
+      users: result.rows.map(mapAdminUser),
+      pagination: { page: result.pagination.page, limit: result.pagination.limit, total: result.total },
+    });
+  } catch (error) {
+    return fail(error);
   }
 }

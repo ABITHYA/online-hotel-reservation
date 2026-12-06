@@ -1,16 +1,91 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { resolvePostAuthDestination } from "@/app/auth/recovery-flow.mjs";
+import {
+  getSavedSupplierHotelIds,
+  invalidateSavedSupplierHotelIds,
+} from "@/components/hotels/wishlist-client";
 
 export default function HotelCard({ hotel }) {
   const [isSaved, setIsSaved] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(true);
+  const [wishlistPending, setWishlistPending] = useState(false);
+  const [wishlistError, setWishlistError] = useState("");
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const searchParams = useSearchParams();
+  const returnTo = resolvePostAuthDestination(`/hotels?${searchParams.toString()}`);
+  const signInHref = returnTo === "/" ? "/auth/login" : `/auth/login?next=${encodeURIComponent(returnTo)}`;
+  const supplierHotelId = typeof hotel?.id === "string" ? hotel.id : "";
+
+  useEffect(() => {
+    let isCurrent = true;
+    if (!supplierHotelId) {
+      return () => { isCurrent = false; };
+    }
+
+    getSavedSupplierHotelIds()
+      .then((savedIds) => {
+        if (!isCurrent) return;
+        setIsSaved(savedIds.has(supplierHotelId));
+        setWishlistError("");
+        setWishlistLoading(false);
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+        setWishlistError(
+          error.status === 401 ? "Sign in to save hotels." : error.message
+        );
+        setWishlistLoading(false);
+      });
+
+    return () => { isCurrent = false; };
+  }, [supplierHotelId]);
 
 const hotelHref = `/hotels/${hotel.slug || hotel.id}?${searchParams.toString()}`;
   if (!hotel) return null;
+
+  async function handleWishlistClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!supplierHotelId || wishlistPending || wishlistLoading) return;
+
+    setWishlistPending(true);
+    setWishlistError("");
+    try {
+      const response = await fetch("/api/wishlists", {
+        method: isSaved ? "DELETE" : "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ supplierHotelId }),
+      });
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new Error("Could not update your saved hotels. Please try again.");
+      }
+      if (!response.ok || payload?.success !== true) {
+        const error = new Error(
+          response.status === 401
+            ? "Sign in to save hotels."
+            : payload?.error?.message || "Could not update your saved hotels."
+        );
+        error.status = response.status;
+        throw error;
+      }
+
+      setIsSaved(!isSaved);
+      invalidateSavedSupplierHotelIds();
+    } catch (error) {
+      setWishlistError(error.message);
+    } finally {
+      setWishlistPending(false);
+    }
+  }
+
   const formatPrice = (amount) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -18,18 +93,26 @@ const hotelHref = `/hotels/${hotel.slug || hotel.id}?${searchParams.toString()}`
     maximumFractionDigits: 0,
   }).format(Number(amount || 0));
 
-  const images = hotel.images && hotel.images.length > 0 ? hotel.images : [hotel.image || hotel.imageUrl];
+  const images = hotel.images?.length
+    ? hotel.images.filter(Boolean)
+    : [hotel.image || hotel.imageUrl].filter(Boolean);
+  const hasNightlyPrice = Number.isFinite(hotel.pricePerNight);
+  const hasStayTotal = Number.isFinite(hotel.totalPrice);
 
   return (
     <article className="bg-surface-card rounded-2xl overflow-hidden shadow-sm border border-border-muted/50 flex flex-col group hover:shadow-md transition-all duration-300">
       {/* Photo with badges and wishlist button */}
       <div className="relative w-full aspect-[4/3] bg-surface-oyster overflow-hidden">
         <Link href={hotelHref} className="block w-full h-full">
-          <img
-            src={images[activeImageIndex] || images[0]}
-            alt={hotel.name}
-            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
-          />
+          {images.length > 0 ? (
+            <img
+              src={images[activeImageIndex] || images[0]}
+              alt={hotel.name}
+              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-xs text-text-secondary">No photo available</div>
+          )}
         </Link>
         <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/40 via-transparent to-transparent"></div>
 
@@ -44,13 +127,12 @@ const hotelHref = `/hotels/${hotel.slug || hotel.id}?${searchParams.toString()}`
 
         {/* Wishlist Button */}
         <button
-          aria-label={`Save ${hotel.name} to wishlist`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsSaved(!isSaved);
-          }}
+          aria-label={isSaved ? `Remove ${hotel.name} from saved hotels` : `Save ${hotel.name} to saved hotels`}
+          aria-pressed={isSaved}
+          onClick={handleWishlistClick}
+          disabled={!supplierHotelId || wishlistLoading || wishlistPending}
           type="button"
-          className="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface-card/90 backdrop-blur-md text-on-surface flex items-center justify-center shadow-sm hover:text-primary active:scale-90 transition-all cursor-pointer"
+          className="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface-card/90 backdrop-blur-md text-on-surface flex items-center justify-center shadow-sm hover:text-primary active:scale-90 transition-all cursor-pointer disabled:cursor-wait disabled:opacity-60"
         >
           <span
             className={`material-symbols-outlined text-[20px] transition-colors ${
@@ -61,6 +143,14 @@ const hotelHref = `/hotels/${hotel.slug || hotel.id}?${searchParams.toString()}`
             favorite
           </span>
         </button>
+        {wishlistError && (
+          <div role="alert" className="absolute top-14 right-3 z-10 max-w-[calc(100%-1.5rem)] rounded-lg bg-surface-card px-3 py-2 text-[11px] text-red-700 shadow-md">
+            <span>{wishlistError}</span>
+            {wishlistError.startsWith("Sign in") && (
+              <Link href={signInHref} className="ml-1 font-semibold text-primary underline">Sign in</Link>
+            )}
+          </div>
+        )}
 
         {/* Carousel Dots */}
         {images.length > 1 && (
@@ -90,21 +180,21 @@ const hotelHref = `/hotels/${hotel.slug || hotel.id}?${searchParams.toString()}`
             <span className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider truncate">
               {hotel.location}
             </span>
-            <div className="flex items-center gap-1 bg-badge-green-subtle px-2 py-0.5 rounded text-secondary shrink-0">
+            {Number.isFinite(hotel.rating) && (
+              <div className="flex items-center gap-1 bg-badge-green-subtle px-2 py-0.5 rounded text-secondary shrink-0">
               <span className="text-xs font-bold">{hotel.rating}</span>
               <span className="text-[10px]">★</span>
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Title */}
-          <Link href={`/hotels/${hotel.slug || hotel.id}`} className="group-hover:text-primary transition-colors">
+          <Link href={hotelHref} className="group-hover:text-primary transition-colors">
             <h2 className="font-serif text-lg md:text-xl font-semibold text-on-surface leading-tight">
               {hotel.name}
             </h2>
           </Link>
-          <p className="text-xs text-text-secondary mt-0.5">
-            {hotel.ratingLabel || "Exceptional"} ({hotel.reviewCount || 120} reviews)
-          </p>
+          {hotel.reviewCount > 0 && <p className="text-xs text-text-secondary mt-0.5">{hotel.reviewCount} reviews</p>}
 
           {/* Features */}
           <div className="space-y-1 pt-3">
@@ -130,32 +220,15 @@ const hotelHref = `/hotels/${hotel.slug || hotel.id}?${searchParams.toString()}`
 
         {/* Pricing & CTA */}
         {/* Pricing & CTA */}
-<div className="pt-4 border-t border-border-muted/50 flex items-end justify-between">
-  <div>
-    <span className="text-xs text-text-secondary block">
-      Total {formatPrice(
-        hotel.totalPrice ||
-        hotel.pricePerNight * (hotel.totalNights || 5)
-      )} ({hotel.totalNights || 5} nights · taxes incl.)
-    </span>
-  </div>
-
-  <div className="text-right">
-    <div className="flex items-baseline justify-end gap-1">
-      {hotel.originalPrice && (
-        <span className="line-through text-xs text-text-secondary">
-          {formatPrice(hotel.originalPrice)}
-        </span>
-      )}
-
-      <span className="font-serif text-xl font-bold text-primary">
-        {formatPrice(hotel.pricePerNight)}
-      </span>
-
-      <span className="text-xs text-text-secondary">/ night</span>
-    </div>
-  </div>
-</div>
+        <div className="pt-4 border-t border-border-muted/50 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            {hasStayTotal && <span className="text-xs text-text-secondary block">Stay total · {hotel.totalNights} night{hotel.totalNights === 1 ? "" : "s"}</span>}
+            {hasStayTotal && <span className="text-sm font-semibold text-on-surface">{formatPrice(hotel.totalPrice)}</span>}
+          </div>
+          <div className="shrink-0 text-right">
+            {hasNightlyPrice ? <><span className="font-serif text-xl font-bold text-primary">{formatPrice(hotel.pricePerNight)}</span><span className="text-xs text-text-secondary"> / night</span></> : <span className="text-xs text-text-secondary">Rate unavailable</span>}
+          </div>
+        </div>
       </div>
     </article>
   );
