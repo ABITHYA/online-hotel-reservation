@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 export async function POST(request) {
   try {
     assertSameOrigin(request);
-    const { email, password, fullName } = validateSignup(await parseJson(request));
+    const body = await parseJson(request);
+    const { email, password, fullName } = validateSignup(body);
+    const requestedNext = typeof body.next === "string" ? body.next : "/";
+    const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\") ? requestedNext : "/";
 
     const supabase = await createSupabaseServerClient();
     const { origin } = new URL(request.url);
@@ -19,7 +22,7 @@ export async function POST(request) {
       password,
       options: {
         data: { full_name: fullName }, // read by the profiles trigger
-        emailRedirectTo: `${origin}/auth/callback`,
+        emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
       },
     });
     if (error) throw mapAuthError(error);

@@ -1,63 +1,308 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Footer from "@/components/layout/Footer";
-import WishlistButton from "@/components/hotels/WishlistButton";
+import { getHotel, getHotelRates } from "@/lib/api/hotels";
+import { displayINR } from "@/lib/utils/currency";
 
-function currency(m) { if (!m || !Number.isFinite(m.amount) || !m.currency) return ""; try { return new Intl.NumberFormat(undefined,{style:"currency",currency:m.currency,maximumFractionDigits:2}).format(m.amount); } catch { return `${m.currency} ${m.amount}`; } }
+const FALLBACK_IMAGE = "/hotel-fallback.svg";
+const dateAfter = (days) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+const moneyText = (money) => money?.amount == null
+  ? "Price unavailable"
+  : displayINR(money.amount, money.currency);
+
+function HotelDetailContent() {
+  const { id } = useParams();
+  const params = useSearchParams();
+  const router = useRouter();
+  const hotelId = Array.isArray(id) ? id[0] : id;
+  const stay = useMemo(() => {
+    let children = [];
+    try {
+      children = JSON.parse(params.get("childAges") || "[]")
+        .filter((age) => Number.isInteger(age) && age >= 0 && age <= 17)
+        .slice(0, 4);
+    } catch {}
+
+    const roomCount = Math.min(4, Math.max(1, Number(params.get("rooms") || 1)));
+    const adults = Math.min(6, Math.max(1, Number(params.get("adults") || 2)));
+    return {
+      checkIn: params.get("checkIn") || dateAfter(14),
+      checkOut: params.get("checkOut") || dateAfter(17),
+      rooms: Array.from({ length: roomCount }, () => ({ adults, children })),
+      nationality: "IN",
+    };
+  }, [params]);
+
+  const [hotel, setHotel] = useState(null);
+  const [offers, setOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [activeImage, setActiveImage] = useState(0);
+  const [selected, setSelected] = useState("");
+
+  useEffect(() => {
+    if (!hotelId) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setError("");
+      Promise.all([
+        getHotel(hotelId, controller.signal),
+        getHotelRates(hotelId, stay, controller.signal),
+      ])
+        .then(([content, rates]) => {
+          setHotel(content?.hotel || null);
+          setOffers(Array.isArray(rates?.offers) ? rates.offers : []);
+          setSelected("");
+          setActiveImage(0);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") {
+            setHotel(null);
+            setOffers([]);
+            setError(err.message || "Unable to load hotel details.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [hotelId, stay]);
+
+  const photos = useMemo(() => {
+    const fromGallery = Array.isArray(hotel?.images)
+      ? hotel.images.map((photo) => photo?.urlHd || photo?.url).filter(Boolean)
+      : [];
+    const available = fromGallery.length
+      ? fromGallery
+      : [hotel?.mainPhoto, hotel?.thumbnail].filter(Boolean);
+    return [...new Set(available.length ? available : [FALLBACK_IMAGE])];
+  }, [hotel]);
+
+  const nights = Math.max(
+    1,
+    (Date.parse(`${stay.checkOut}T00:00:00Z`) - Date.parse(`${stay.checkIn}T00:00:00Z`)) / 86400000
+  );
+  const chosen = offers.find((offer) => offer.offerToken === selected && offer.offerId) || null;
+  const chosenPrice = chosen?.price?.suggestedSellingPrice || chosen?.price?.supplierTotal;
+  const query = params.toString();
+  const guestCount = stay.rooms.reduce(
+    (sum, room) => sum + room.adults + room.children.length,
+    0
+  );
+
+  const bookNow = () => {
+    if (!hotelId || !chosen?.offerId || !chosen?.offerToken || !chosenPrice?.amount) return;
+
+    const checkout = new URLSearchParams({
+      hotelId,
+      hotelName: hotel?.name || hotelId,
+      roomName: chosen.rooms?.[0]?.name || "",
+      offerToken: chosen.offerToken,
+      checkIn: stay.checkIn,
+      checkOut: stay.checkOut,
+      rooms: JSON.stringify(stay.rooms),
+      stayQuery: query,
+      estimate: String(chosenPrice.amount),
+      currency: chosenPrice.currency || "INR",
+    });
+    router.push(`/checkout?${checkout.toString()}`);
+  };
+
+  if (loading) {
+    return <div className="mx-auto w-full max-w-7xl p-8" aria-label="Loading hotel details">
+      <div className="aspect-[4/3] animate-pulse rounded-2xl bg-surface-sand sm:aspect-[16/9]" />
+      <p className="mt-4 text-text-secondary">Loading hotel and live room availabilityΓÇª</p>
+    </div>;
+  }
+
+  if (error || !hotel) {
+    return <main className="mx-auto max-w-3xl p-8 text-center">
+      <h1 className="font-serif text-2xl">Hotel details unavailable</h1>
+      <p role="alert" className="mt-3 text-text-secondary">{error || "This hotel could not be found."}</p>
+      <Link href={`/hotels?${query}`} className="mt-5 inline-block font-semibold text-primary">Back to stays</Link>
+    </main>;
+  }
+
+  const detailHref = `/hotels?${query}`;
+  const selectedGuidance = offers.length
+    ? "Choose an available room and rate plan to continue."
+    : "There are no available room rates for these dates. Try changing your dates.";
+
+  return <div className="flex min-h-screen w-full min-w-0 flex-col">
+    <section className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-3 pt-5 md:px-8">
+      <Link href={detailHref} className="text-sm font-semibold text-primary">ΓåÉ Back to {hotel.city || "stays"}</Link>
+      <h1 className="mt-4 break-words font-serif text-3xl font-semibold md:text-4xl">{hotel.name}</h1>
+      <p className="mt-2 break-words text-sm text-text-secondary">{[hotel.address, hotel.city, hotel.country].filter(Boolean).join(", ")}</p>
+      <p className="mt-2 text-sm">
+        {hotel.stars ? `${hotel.stars} stars ┬╖ ` : ""}
+        {hotel.rating != null ? `Guest rating ${hotel.rating}/10` : "Guest rating unavailable"}
+        {hotel.reviewCount != null ? ` ┬╖ ${hotel.reviewCount} reviews` : ""}
+      </p>
+    </section>
+
+    <main className="mx-auto grid w-full min-w-0 max-w-7xl flex-1 grid-cols-1 gap-8 px-4 pb-32 md:px-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:pb-10">
+      <div className="min-w-0 space-y-8">
+        <section aria-label="Hotel photo gallery" className="min-w-0">
+          <div className="relative mx-auto flex aspect-[4/3] max-h-[440px] w-full max-w-full items-center justify-center overflow-hidden rounded-2xl bg-surface-sand sm:aspect-[16/9] sm:max-h-[520px] lg:aspect-[16/10]">
+            <img
+              src={photos[activeImage] || FALLBACK_IMAGE}
+              alt={hotel.name}
+              onError={(event) => {
+                if (!event.currentTarget.src.endsWith(FALLBACK_IMAGE)) {
+                  event.currentTarget.onerror = null;
+                  event.currentTarget.src = FALLBACK_IMAGE;
+                }
+              }}
+              className="block h-auto max-h-full max-w-full w-auto object-contain"
+            />
+            <span className="absolute bottom-3 right-3 rounded-full bg-black/70 px-3 py-1 text-xs text-white">
+              {activeImage + 1} / {photos.length}
+            </span>
+          </div>
+          {photos.length > 1 && <div className="no-scrollbar mt-3 flex min-w-0 max-w-full gap-2 overflow-x-auto pb-1">
+            {photos.map((photo, index) => <button
+              key={`${photo}-${index}`}
+              type="button"
+              onClick={() => setActiveImage(index)}
+              aria-label={`View photo ${index + 1}`}
+              aria-pressed={activeImage === index}
+              className={`aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-lg border-2 transition-colors sm:w-28 ${activeImage === index ? "border-primary" : "border-transparent hover:border-border-muted"}`}
+            >
+              <img
+                src={photo}
+                alt=""
+                onError={(event) => {
+                  if (!event.currentTarget.src.endsWith(FALLBACK_IMAGE)) {
+                    event.currentTarget.onerror = null;
+                    event.currentTarget.src = FALLBACK_IMAGE;
+                  }
+                }}
+                className="h-full w-full object-cover"
+              />
+            </button>)}
+          </div>}
+        </section>
+
+        <section>
+          <h2 className="font-serif text-2xl font-semibold">About this stay</h2>
+          <p className="mt-3 break-words text-sm leading-6 text-text-secondary">{hotel.description || "Hotel description is not available."}</p>
+          {hotel.importantInformation && <p className="mt-3 break-words text-sm leading-6">{hotel.importantInformation}</p>}
+        </section>
+
+        <section>
+          <h2 className="font-serif text-2xl font-semibold">Amenities & facilities</h2>
+          {hotel.facilities?.length
+            ? <ul className="mt-4 grid gap-3 sm:grid-cols-2">{hotel.facilities.map((facility) => <li key={facility.id || facility.name} className="rounded-xl bg-surface-sand p-3 text-sm">Γ£ô {facility.name}</li>)}</ul>
+            : <p className="mt-3 text-sm text-text-secondary">Facility details are not available.</p>}
+        </section>
+
+        <section id="available-rooms" className="scroll-mt-24">
+          <h2 className="font-serif text-2xl font-semibold">Available rooms</h2>
+          <p className="mt-1 text-sm text-text-secondary">{stay.checkIn} ΓåÆ {stay.checkOut} ┬╖ {nights} nights ┬╖ {stay.rooms.length} room(s)</p>
+          {offers.length
+            ? <div className="mt-4 space-y-3">{offers.map((offer, index) => {
+              const isSelected = selected === offer.offerToken;
+              const offerPrice = offer.price?.suggestedSellingPrice || offer.price?.supplierTotal;
+              const boardNames = [...new Set((offer.rooms || []).map((room) => room.boardName || room.boardType).filter(Boolean))];
+              const roomTags = [...new Set((offer.rooms || []).map((room) => room.cancellation?.refundableTag).filter(Boolean))];
+              const cancellationTimes = [...new Set((offer.rooms || []).flatMap((room) => (room.cancellation?.policies || []).map((policy) => policy.cancelTime).filter(Boolean)))];
+
+              return <label
+                key={offer.offerToken || offer.offerId || index}
+                className={`block cursor-pointer rounded-2xl border p-4 transition-colors ${isSelected ? "border-primary bg-primary-subtle ring-1 ring-primary/20" : "border-border-muted bg-surface-card hover:border-primary/50"}`}
+              >
+                <div className="flex items-start gap-3">
+                  <input
+                    type="radio"
+                    name="offer"
+                    checked={isSelected}
+                    disabled={!offer.offerToken || !offer.offerId || !offerPrice?.amount}
+                    onChange={() => setSelected(offer.offerToken)}
+                    className="mt-1 accent-primary"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row">
+                      <div>
+                        <h3 className="break-words font-semibold">{offer.rooms?.[0]?.name || "Room name not provided"}</h3>
+                        <p className="mt-1 text-sm text-text-secondary">
+                          {offer.rooms?.length || stay.rooms.length} room(s) ┬╖ {offer.rooms?.reduce((sum, room) => sum + (room.adults || 0), 0) || guestCount} adults
+                          {offer.rooms?.some((room) => (room.childCount || room.childrenAges?.length || 0) > 0) ? ` ┬╖ ${offer.rooms.reduce((sum, room) => sum + (room.childCount || room.childrenAges?.length || 0), 0)} children` : ""}
+                        </p>
+                      </div>
+                      <strong className="min-w-0 text-left text-primary sm:text-right">
+                        {moneyText(offerPrice)}
+                        <small className="block text-xs font-normal text-text-secondary">total stay</small>
+                      </strong>
+                    </div>
+                    {(boardNames.length > 0 || roomTags.length > 0 || cancellationTimes.length > 0 || offer.price?.hasTaxesPayableAtHotel) && <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                      {boardNames.map((board) => <span key={board} className="rounded-full bg-white px-2.5 py-1">{board}</span>)}
+                      {roomTags.map((tag) => <span key={tag} className="rounded-full bg-white px-2.5 py-1">{tag === "RFN" ? "Refundable" : tag === "NRFN" ? "Non-refundable" : "Cancellation terms apply"}</span>)}
+                      {cancellationTimes.map((time) => <span key={time} className="rounded-full bg-white px-2.5 py-1">Cancel by {time}</span>)}
+                      {offer.price?.hasTaxesPayableAtHotel && <span className="rounded-full bg-amber-100 px-2.5 py-1">Some taxes payable at hotel</span>}
+                    </div>}
+                  </div>
+                </div>
+              </label>;
+            })}</div>
+            : <div className="mt-4 rounded-xl bg-surface-sand p-5 text-sm">No rooms are available for these dates. Change your travel dates and check again.</div>}
+        </section>
+
+        <section className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-xl bg-surface-sand p-4"><h3 className="font-semibold">Check-in</h3><p className="mt-1 text-sm">{hotel.checkIn?.start || "Time not provided"}{hotel.checkIn?.end ? ` ΓÇô ${hotel.checkIn.end}` : ""}</p></div>
+          <div className="rounded-xl bg-surface-sand p-4"><h3 className="font-semibold">Check-out</h3><p className="mt-1 text-sm">{hotel.checkOut?.time || "Time not provided"}</p></div>
+        </section>
+      </div>
+
+      <aside className="h-fit min-w-0 rounded-2xl border border-border-muted bg-surface-card p-5 shadow-sm lg:sticky lg:top-24">
+        <h2 className="font-serif text-xl font-semibold">Your stay</h2>
+        <dl className="mt-4 space-y-2 text-sm">
+          <div className="flex justify-between gap-3"><dt>Dates</dt><dd className="text-right">{stay.checkIn} ΓåÆ {stay.checkOut}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Guests / rooms</dt><dd className="text-right">{guestCount} guests ┬╖ {stay.rooms.length} rooms</dd></div>
+          {chosen && <>
+            <div className="flex justify-between gap-3 border-t border-border-muted pt-3"><dt>{chosen.rooms?.[0]?.name || "Selected rate"}</dt><dd className="text-right font-semibold">{moneyText(chosenPrice)}</dd></div>
+            {chosen.price?.hasTaxesPayableAtHotel && <div className="flex justify-between gap-3 text-xs"><dt>Some taxes payable at property</dt><dd>See room terms</dd></div>}
+          </>}
+        </dl>
+        {!chosen && <p className="mt-4 rounded-xl bg-surface-sand p-3 text-sm text-text-secondary" role="status">{selectedGuidance}</p>}
+        <button
+          type="button"
+          disabled={!chosen?.offerToken || !chosen?.offerId || !chosenPrice?.amount}
+          onClick={bookNow}
+          className="mt-5 hidden w-full rounded-xl bg-primary p-3 font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 lg:block"
+        >Book Now</button>
+        <p className="mt-3 hidden text-xs text-text-secondary lg:block">Your selected rate is revalidated before the reservation hold is created.</p>
+      </aside>
+    </main>
+
+    {offers.length > 0 && <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border-muted bg-surface-card/95 px-4 py-3 shadow-[0_-8px_24px_rgba(28,26,24,0.08)] backdrop-blur-lg lg:hidden">
+      <div className="mx-auto flex max-w-7xl items-center gap-3">
+        <div className="min-w-0 flex-1">
+          {chosen
+            ? <><p className="truncate text-xs text-text-secondary">{chosen.rooms?.[0]?.name || "Selected rate"} ┬╖ total stay</p><p className="font-serif text-lg font-bold text-primary">{moneyText(chosenPrice)}</p></>
+            : <p className="text-sm font-medium text-text-secondary">Choose a room to see its price</p>}
+        </div>
+        <button type="button" disabled={!chosen?.offerToken || !chosen?.offerId || !chosenPrice?.amount} onClick={bookNow} className="min-h-11 shrink-0 rounded-xl bg-primary px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Book Now</button>
+      </div>
+    </div>}
+
+    <Footer />
+  </div>;
+}
 
 export default function HotelDetailPage() {
-  const { id } = useParams(); const router = useRouter();
-  const [hotel,setHotel]=useState(null); const [offers,setOffers]=useState([]); const [loading,setLoading]=useState(true); const [rateLoading,setRateLoading]=useState(false); const [error,setError]=useState(""); const [rateError,setRateError]=useState(""); const [imageIndex,setImageIndex]=useState(0); const [selected,setSelected]=useState(null); const [stay,setStay]=useState(null);
-
-  // Read the user-selected stay parameters from the URL after hydration.
-  useEffect(()=>{
-    const p=new URLSearchParams(window.location.search); const checkIn=p.get("checkIn")||""; const checkOut=p.get("checkOut")||""; const adults=Math.max(1,Number(p.get("adults"))||2); const count=Math.min(4,Math.max(1,Number(p.get("roomCount"))||1));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setStay({checkIn,checkOut,rooms:Array.from({length:count},(_,i)=>({adults:Math.max(1,Math.floor(adults/count)+(i<adults%count?1:0)),children:[]})),nationality:"IN"});
-  },[]);
-
-  const loadHotel=useCallback(async()=>{
-    if(!id)return; setLoading(true);setError("");
-    try{const res=await fetch(`/api/hotels/${encodeURIComponent(id)}`,{cache:"no-store"});const json=await res.json();if(!res.ok||!json.success)throw new Error(json.error?.message||"Property details are unavailable.");setHotel(json.data?.hotel||null);}
-    catch(e){setError(e.message||"We couldn’t load this property.");}finally{setLoading(false);}
-  },[id]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(()=>{loadHotel();},[loadHotel]);
-
-  const loadRates=useCallback(async()=>{
-    if(!id||!stay?.checkIn||!stay?.checkOut||stay.checkOut<=stay.checkIn)return;
-    setRateLoading(true);setRateError("");
-    try{const res=await fetch(`/api/hotels/${encodeURIComponent(id)}/rates`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(stay)});const json=await res.json();if(!res.ok||!json.success)throw new Error(json.error?.message||"Rates are unavailable.");setOffers(json.data?.offers||[]);setSelected(null);}
-    catch(e){setRateError(e.message||"We couldn’t check rates.");}finally{setRateLoading(false);}
-  },[id,stay]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(()=>{loadRates();},[loadRates]);
-
-  const continueBooking=()=>{if(!selected)return;const params=new URLSearchParams({hotelId:hotel.hotelId,offerToken:selected.offerToken,checkIn:stay.checkIn,checkOut:stay.checkOut,adults:String(stay.rooms.reduce((n,r)=>n+r.adults,0)),rooms:String(stay.rooms.length),room:selected.name||"Selected room",price:String(selected.price?.supplierTotal?.amount??""),currency:selected.price?.supplierTotal?.currency||"INR"});router.push(`/checkout?${params.toString()}`);};
-  if(loading)return <main className="mx-auto min-h-[70vh] w-full max-w-7xl px-5 py-12 md:px-8"><div className="h-8 w-1/2 animate-pulse rounded bg-surface-sand"/><div className="mt-6 aspect-[16/7] animate-pulse rounded-2xl bg-surface-sand"/><p className="mt-5 text-sm text-text-secondary">Loading property details…</p></main>;
-  if(error||!hotel)return <main className="mx-auto min-h-[70vh] max-w-3xl px-5 py-16 text-center"><h1 className="font-serif text-3xl text-on-surface">This stay isn’t available right now</h1><p role="alert" className="mt-3 text-sm text-text-secondary">{error||"Property not found."}</p><Link href="/hotels" className="mt-6 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Back to stays</Link></main>;
-
-  const photos=hotel.images?.map((x)=>x.urlHd||x.url).filter(Boolean)||[]; if(!photos.length&&hotel.mainPhoto)photos.push(hotel.mainPhoto);
-  return <div className="flex flex-col"><main className="mx-auto w-full max-w-7xl px-5 pb-20 pt-6 md:px-8">
-    <Link href="/hotels" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><span aria-hidden="true">←</span>Back to stays</Link>
-    <div className="mt-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs text-text-secondary">{[hotel.city,hotel.country].filter(Boolean).join(", ")}</p><h1 className="mt-1 font-serif text-3xl font-medium text-on-surface md:text-4xl">{hotel.name}</h1>{hotel.address&&<p className="mt-2 flex items-center gap-1 text-sm text-text-secondary"><span className="material-symbols-outlined text-[18px]">location_on</span>{hotel.address}</p>}</div><div className="flex items-center gap-2">{Number.isFinite(hotel.rating)&&<span className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white">{hotel.rating} guest rating</span>}{Number.isFinite(hotel.stars)&&<span className="rounded-lg bg-surface-sand px-3 py-2 text-sm font-semibold text-on-surface">{hotel.stars} stars</span>}<WishlistButton hotelId={hotel.hotelId}/></div></div>
-    <section aria-label="Property photos" className="mt-6 grid gap-2 overflow-hidden rounded-2xl md:grid-cols-[1.4fr_1fr]"><div className="relative aspect-[4/3] bg-surface-sand md:aspect-[16/10]">{photos.length>0?<img src={photos[imageIndex]} alt={hotel.name} className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center text-text-secondary">Photos unavailable</div>}{photos.length>1&&<div className="absolute inset-x-3 bottom-3 flex justify-between"><button type="button" aria-label="Previous photo" onClick={()=>setImageIndex((imageIndex+photos.length-1)%photos.length)} className="h-11 w-11 rounded-full bg-white/95 text-on-surface">‹</button><span className="rounded-full bg-black/65 px-3 py-2 text-xs text-white">{imageIndex+1} of {photos.length}</span><button type="button" aria-label="Next photo" onClick={()=>setImageIndex((imageIndex+1)%photos.length)} className="h-11 w-11 rounded-full bg-white/95 text-on-surface">›</button></div>}</div><div className="hidden grid-cols-2 grid-rows-2 gap-2 md:grid">{photos.slice(1,5).map((photo,i)=><button key={photo} type="button" onClick={()=>setImageIndex(i+1)} className="overflow-hidden bg-surface-sand"><img src={photo} alt={`${hotel.name} view ${i+2}`} loading="lazy" className="h-full w-full object-cover transition-transform hover:scale-105"/></button>)}</div></section>
-    <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_370px]">
-      <div><section><h2 className="font-serif text-2xl text-on-surface">About this stay</h2><p className="mt-3 whitespace-pre-line text-sm leading-7 text-text-secondary">{hotel.description||"A full description has not been provided for this property."}</p></section>
-        {!!hotel.facilities?.length&&<section className="mt-8"><h2 className="font-serif text-2xl text-on-surface">Amenities</h2><ul className="mt-4 grid gap-3 sm:grid-cols-2">{hotel.facilities.map((f)=><li key={f.id||f.name} className="flex items-center gap-2 text-sm text-on-surface"><span className="material-symbols-outlined text-[18px] text-primary">check</span>{f.name}</li>)}</ul></section>}
-        <section className="mt-10"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-serif text-2xl text-on-surface">Available rates</h2><p className="mt-1 text-sm text-text-secondary">Rates are checked for your selected dates.</p></div>{!stay?.checkIn&&<Link href="/" className="text-sm font-semibold text-primary">Add dates to search</Link>}</div>
-          {rateLoading&&<p className="mt-5 rounded-xl bg-white p-5 text-sm text-text-secondary">Checking current rates…</p>}
-          {rateError&&<div role="alert" className="mt-5 rounded-xl border border-red-200 bg-white p-5"><p className="text-sm text-red-800">{rateError}</p><button type="button" onClick={loadRates} className="mt-3 min-h-10 rounded-full bg-primary px-4 text-sm font-semibold text-white">Try again</button></div>}
-          {!rateLoading&&!rateError&&stay?.checkIn&&offers.length===0&&<p className="mt-5 rounded-xl border border-border-muted bg-white p-5 text-sm text-text-secondary">No rates were returned for these dates. Try different dates.</p>}
-          {offers.map((offer)=>{const price=currency(offer.price?.supplierTotal);const refundable=offer.refundable===true;return <article key={offer.offerId} className={`mt-4 rounded-2xl border bg-white p-5 ${selected?.offerToken===offer.offerToken?"border-primary ring-2 ring-primary/15":"border-border-muted"}`}><div className="flex flex-wrap justify-between gap-4"><div><h3 className="font-serif text-xl text-on-surface">{offer.name||"Available room rate"}</h3><p className="mt-1 text-sm text-text-secondary">{offer.rooms?.length||1} room{offer.rooms?.length===1?"":"s"}{offer.rooms?.[0]?.boardName?` · ${offer.rooms[0].boardName}`:""}</p></div><div className="text-right"><p className="text-xl font-semibold tabular-nums">{price}</p><p className="text-xs text-text-secondary">Supplier rate total</p></div></div><div className={`mt-4 rounded-lg px-3 py-2 text-sm ${refundable?"bg-badge-green-subtle text-secondary":"bg-badge-amber-subtle text-on-surface"}`}>{refundable?"Refundable rate":offer.refundable===false?"Non-refundable rate":"Cancellation terms not provided"}</div>{offer.price?.taxesPayableAtHotel&&<p className="mt-2 text-xs text-text-secondary">Additional taxes payable at property: {currency(offer.price.taxesPayableAtHotel)}</p>}<button type="button" onClick={()=>setSelected(offer)} className={`mt-4 min-h-11 rounded-full px-5 text-sm font-semibold ${selected?.offerToken===offer.offerToken?"bg-primary-subtle text-primary":"bg-surface-sand text-on-surface hover:bg-surface-oyster"}`}>{selected?.offerToken===offer.offerToken?"Selected":"Choose this rate"}</button></article>;})}
-        </section>
-        {hotel.importantInformation&&<section className="mt-8 rounded-2xl bg-surface-sand p-5"><h2 className="font-serif text-xl text-on-surface">Important information</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-text-secondary">{hotel.importantInformation}</p></section>}
-      </div>
-      <aside className="hidden lg:block"><div className="sticky top-24 rounded-2xl border border-border-muted bg-white p-6 shadow-sm"><h2 className="font-serif text-xl text-on-surface">Your stay</h2><p className="mt-3 text-sm text-text-secondary">{stay?.checkIn?`${stay.checkIn} – ${stay.checkOut}`:"Choose travel dates to see available rates."}</p><p className="mt-1 text-sm text-text-secondary">{stay?.rooms?.reduce((n,r)=>n+r.adults,0)||2} guests · {stay?.rooms?.length||1} room</p>{selected&&<><div className="my-4 border-t border-border-muted"/><div className="flex justify-between gap-2 text-sm"><span className="text-text-secondary">Selected rate</span><span className="text-right font-medium">{selected.name||"Room rate"}</span></div><p className="mt-3 text-xl font-semibold">{currency(selected.price?.supplierTotal)}</p><p className="text-xs text-text-secondary">Supplier rate total; final payable amount is confirmed during booking.</p></>}<button disabled={!selected} onClick={continueBooking} className="mt-5 min-h-12 w-full rounded-full bg-primary text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Continue</button></div></aside>
-    </div>
-    {selected&&<div className="fixed inset-x-0 bottom-0 z-40 border-t border-border-muted bg-white p-4 shadow-xl lg:hidden"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4"><div className="min-w-0"><p className="truncate text-xs text-text-secondary">{selected.name||"Selected rate"}</p><p className="font-semibold">{currency(selected.price?.supplierTotal)} <span className="text-[11px] font-normal text-text-secondary">supplier total</span></p></div><button onClick={continueBooking} className="min-h-12 shrink-0 rounded-full bg-primary px-6 text-sm font-semibold text-white">Continue</button></div></div>}
-    </main><Footer/></div>;
+  return <Suspense fallback={<div className="p-8">Loading stay detailsΓÇª</div>}><HotelDetailContent /></Suspense>;
 }

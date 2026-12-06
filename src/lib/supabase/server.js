@@ -7,8 +7,16 @@ import { AppError } from "@/lib/utils/errors";
 export async function createSupabaseServerClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) {
-    throw new AppError("CONFIG_MISSING", "Server configuration is incomplete", 500);
+  const missing = [
+    !url && "NEXT_PUBLIC_SUPABASE_URL",
+    !anon && "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  ].filter(Boolean);
+  if (missing.length) {
+    throw new AppError(
+      "CONFIG_MISSING",
+      `Supabase server configuration is missing: ${missing.join(", ")}`,
+      500
+    );
   }
 
   const cookieStore = await cookies();

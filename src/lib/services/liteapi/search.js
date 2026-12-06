@@ -5,9 +5,9 @@ import { liteapiRequest } from "./client";
 // Fixed on the server: Razorpay charges in INR, and the client must never choose prices
 export const SEARCH_CURRENCY = "INR";
 
-const TTL_MS = 5 * 60 * 1000;
-const MAX_ENTRIES = 30;
-const cache = new Map();
+// Availability and rates change quickly. Share concurrent identical requests,
+// but never retain a completed quote as if it were still live.
+const inFlight = new Map();
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v) => (typeof v === "string" && v.trim() !== "" ? v : null);
@@ -123,10 +123,8 @@ function buildHotels(response) {
   return { hotels, skippedWithoutContent, skippedWithoutPrice };
 }
 
-export async function searchHotels(search) {
+async function fetchSearchHotels(search) {
   const key = JSON.stringify(search);
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
 
   const body = {
     placeId: search.placeId,
@@ -171,9 +169,14 @@ export async function searchHotels(search) {
     throw new AppError("SUPPLIER_INVALID_RESPONSE", "Hotel supplier returned an unexpected response", 502);
   }
 
-  const value = { fetchedAt: new Date().toISOString(), ...buildHotels(response) };
+  return { fetchedAt: new Date().toISOString(), ...buildHotels(response) };
+}
 
-  cache.set(key, { at: Date.now(), value });
-  if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value);
-  return value;
+export function searchHotels(search) {
+  const key = JSON.stringify(search);
+  const active = inFlight.get(key);
+  if (active) return active;
+  const request = fetchSearchHotels(search).finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
+  return request;
 }

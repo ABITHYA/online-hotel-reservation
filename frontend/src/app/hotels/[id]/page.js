@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { HOTELS } from "@/lib/data/hotels";
 import Footer from "@/components/layout/Footer";
+import { displayINR } from "@/lib/utils/currency";
 
 export default function HotelDetailPage() {
   const params = useParams();
@@ -13,6 +14,7 @@ export default function HotelDetailPage() {
   // Find hotel or fallback to Casa Santo Domingo
   const hotel =
     HOTELS.find((h) => h.id === params.id || h.slug === params.id) || HOTELS[0];
+  const formatPrice = (amount) => displayINR(amount, hotel.currencyCode);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isSaved, setIsSaved] = useState(true);
@@ -41,7 +43,7 @@ export default function HotelDetailPage() {
     router.push(
       `/checkout?hotel=${hotel.slug}&suite=${encodeURIComponent(
         selectedSuite?.name || "Deluxe King Room"
-      )}&price=${selectedSuite?.price || 185}`
+        )}&price=${selectedSuite?.price ?? ""}`
     );
   };
 
@@ -256,11 +258,11 @@ export default function HotelDetailPage() {
                       <div className="pt-3 border-t border-border-muted/40 flex items-end justify-between">
                         <div>
                           <div className="flex items-baseline gap-1">
-                            <span className="font-serif text-2xl font-bold text-on-surface">${suite.price}</span>
+                            <span className="font-serif text-2xl font-bold text-on-surface">{formatPrice(suite.price)}</span>
                             <span className="text-xs text-text-secondary">/ night</span>
                           </div>
                           <p className="text-[11px] text-text-secondary">
-                            Total ${suite.total} ({suite.nights} nights, all taxes incl.)
+                            Total {formatPrice(suite.total)} ({suite.nights} nights, all taxes incl.)
                           </p>
                         </div>
 
@@ -332,7 +334,7 @@ export default function HotelDetailPage() {
           <div className="sticky top-24 bg-surface-card rounded-2xl p-6 shadow-md border border-border-muted/60 flex flex-col gap-5">
             <div className="flex justify-between items-baseline border-b border-border-muted/50 pb-4">
               <div>
-                <span className="font-serif text-3xl font-bold text-primary">${selectedSuite?.price || 185}</span>
+                <span className="font-serif text-3xl font-bold text-primary">{formatPrice(selectedSuite?.price)}</span>
                 <span className="text-xs text-text-secondary"> / night</span>
               </div>
               <span className="text-xs text-secondary font-semibold bg-badge-green-subtle px-2 py-0.5 rounded">
@@ -357,8 +359,8 @@ export default function HotelDetailPage() {
 
             <div className="space-y-2 text-xs text-text-secondary border-b border-border-muted/50 pb-4">
               <div className="flex justify-between">
-                <span>${selectedSuite?.price || 185} × 5 nights</span>
-                <span className="font-semibold text-on-surface">${(selectedSuite?.price || 185) * 5}</span>
+                <span>{formatPrice(selectedSuite?.price)} × {selectedSuite?.nights || 0} nights</span>
+                <span className="font-semibold text-on-surface">{formatPrice(selectedSuite?.total)}</span>
               </div>
               <div className="flex justify-between text-secondary">
                 <span>Direct booking guarantee</span>
@@ -388,12 +390,12 @@ export default function HotelDetailPage() {
           <div className="flex flex-col min-w-0">
             <div className="flex items-baseline gap-1">
               <span className="font-serif text-xl font-bold text-on-surface">
-                ${selectedSuite?.price || 185}
+                {formatPrice(selectedSuite?.price)}
               </span>
               <span className="text-xs text-text-secondary">/ night</span>
             </div>
             <p className="text-[11px] text-text-secondary truncate">
-              Total ${selectedSuite?.total || 925} · 5 nights (all taxes incl.)
+              Total {formatPrice(selectedSuite?.total)} · {selectedSuite?.nights || 0} nights (all taxes incl.)
             </p>
           </div>
 
