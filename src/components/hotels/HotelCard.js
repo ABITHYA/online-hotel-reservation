@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import WishlistButton from "@/components/hotels/WishlistButton";
 
 const money = (value) => {
   const amount = value?.amount;
@@ -14,8 +15,11 @@ export default function HotelCard({ hotel, search }) {
   const offer = hotel?.cheapestOffer;
   const price = money(offer?.supplierTotal);
   const location = [hotel?.city, hotel?.countryCode].filter(Boolean).join(", ");
-  return <article className="overflow-hidden rounded-2xl border border-border-muted bg-white transition-shadow hover:shadow-[0_12px_36px_rgba(37,40,36,.09)]">
-    <Link href={`/hotels/${hotel.hotelId}?${new URLSearchParams(search).toString()}`} className="group block">
+  const detailHref = `/hotels/${encodeURIComponent(hotel.hotelId)}?${new URLSearchParams(search).toString()}`;
+
+  return <article className="relative overflow-hidden rounded-2xl border border-border-muted bg-white transition-shadow hover:shadow-[0_12px_36px_rgba(37,40,36,.09)]">
+    <div className="absolute right-3 top-3 z-10"><WishlistButton hotelId={hotel.hotelId}/></div>
+    <Link href={detailHref} className="group block">
       <div className="relative aspect-[4/3] overflow-hidden bg-surface-sand sm:aspect-[16/10]">
         {hotel.mainPhoto || hotel.thumbnail ? <img src={hotel.mainPhoto || hotel.thumbnail} alt={hotel.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025]" /> : <div className="flex h-full items-center justify-center text-text-secondary"><span className="material-symbols-outlined text-4xl">hotel</span></div>}
         {Number.isFinite(hotel.stars) && <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-on-surface">{hotel.stars} star{hotel.stars === 1 ? "" : "s"}</span>}

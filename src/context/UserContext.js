@@ -13,8 +13,19 @@ export function UserProvider({ children }) {
       const response = await fetch("/api/auth/me", { cache: "no-store" });
       const json = await response.json();
       if (!response.ok || !json.success) { setProfile(null); return; }
-      const fullName = json.data?.profile?.full_name || "";
-      setProfile({ email: json.data?.user?.email || "", fullName, firstName: fullName.split(" ")[0] || "" });
+      const profileResponse = await fetch("/api/profile", { cache: "no-store" });
+      const profileJson = profileResponse.ok ? await profileResponse.json() : null;
+      const details = profileJson?.success ? profileJson.data?.profile : json.data?.profile;
+      const fullName = details?.full_name || "";
+      const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
+      setProfile({
+        email: json.data?.user?.email || details?.email || "",
+        fullName,
+        firstName: nameParts[0] || "",
+        lastName: nameParts.slice(1).join(" "),
+        phone: details?.phone || "",
+        role: details?.role || "customer",
+      });
     } catch { setProfile(null); }
     finally { setIsSyncing(false); }
   }, []);
