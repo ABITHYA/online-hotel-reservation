@@ -4,8 +4,8 @@ import BottomNav from "@/components/layout/BottomNav";
 import { UserProvider } from "@/context/UserContext";
 
 export const metadata = {
-  title: "Staylane · Heritage Forts, Luxury Stays & Transparent Pricing",
-  description: "Curated Indian heritage palaces, quiet coastal retreats, and architectural international stays with transparent upfront pricing in Indian Rupees (₹).",
+  title: "Staylane | Your Stay, Beautifully Planned",
+  description: "Discover thoughtful stays and plan your next trip with Staylane.",
 };
 
 export default function RootLayout({ children }) {
@@ -15,7 +15,7 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:ital,wght@0,600;1,600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
         <link
@@ -26,7 +26,7 @@ export default function RootLayout({ children }) {
       <body className="bg-surface-base font-sans text-on-surface antialiased flex flex-col min-h-screen">
         <UserProvider>
           <Header />
-          <main className="flex-1 flex flex-col w-full pt-16 pb-20 md:pb-8">
+          <main className="flex-1 flex flex-col w-full pb-20 md:pb-8">
             {children}
           </main>
           <BottomNav />

@@ -19,6 +19,8 @@ export default function OtpVerificationModal({
 
   useEffect(() => {
     if (!isOpen) {
+      // Reset hidden modal state when the parent closes it.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDigits(["", "", "", "", "", ""]);
       setErrorMsg("");
       setIsSuccess(false);

@@ -1,415 +1,63 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { HOTELS } from "@/lib/data/hotels";
+import Link from "next/link";
 import Footer from "@/components/layout/Footer";
 
+function currency(m) { if (!m || !Number.isFinite(m.amount) || !m.currency) return ""; try { return new Intl.NumberFormat(undefined,{style:"currency",currency:m.currency,maximumFractionDigits:2}).format(m.amount); } catch { return `${m.currency} ${m.amount}`; } }
+function dateString(offset) { const d=new Date(); d.setDate(d.getDate()+offset); return d.toISOString().slice(0,10); }
+
 export default function HotelDetailPage() {
-  const params = useParams();
-  const router = useRouter();
+  const { id } = useParams(); const router = useRouter();
+  const [hotel,setHotel]=useState(null); const [offers,setOffers]=useState([]); const [loading,setLoading]=useState(true); const [rateLoading,setRateLoading]=useState(false); const [error,setError]=useState(""); const [rateError,setRateError]=useState(""); const [imageIndex,setImageIndex]=useState(0); const [selected,setSelected]=useState(null); const [stay,setStay]=useState(null);
 
-  // Find hotel or fallback to Casa Santo Domingo
-  const hotel =
-    HOTELS.find((h) => h.id === params.id || h.slug === params.id) || HOTELS[0];
+  // Read the user-selected stay parameters from the URL after hydration.
+  useEffect(()=>{
+    const p=new URLSearchParams(window.location.search); const checkIn=p.get("checkIn")||""; const checkOut=p.get("checkOut")||""; const adults=Math.max(1,Number(p.get("adults"))||2); const count=Math.min(4,Math.max(1,Number(p.get("roomCount"))||1));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStay({checkIn,checkOut,rooms:Array.from({length:count},(_,i)=>({adults:Math.max(1,Math.floor(adults/count)+(i<adults%count?1:0)),children:[]})),nationality:"IN"});
+  },[]);
 
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [isSaved, setIsSaved] = useState(true);
-  const [selectedSuite, setSelectedSuite] = useState(
-    hotel.suites && hotel.suites.length > 1 ? hotel.suites[1] : hotel.suites?.[0]
-  );
-  const [showShareToast, setShowShareToast] = useState(false);
+  const loadHotel=useCallback(async()=>{
+    if(!id)return; setLoading(true);setError("");
+    try{const res=await fetch(`/api/hotels/${encodeURIComponent(id)}`,{cache:"no-store"});const json=await res.json();if(!res.ok||!json.success)throw new Error(json.error?.message||"Property details are unavailable.");setHotel(json.data?.hotel||null);}
+    catch(e){setError(e.message||"We couldn’t load this property.");}finally{setLoading(false);}
+  },[id]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(()=>{loadHotel();},[loadHotel]);
 
-  const handleShare = async () => {
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({
-          title: hotel.name,
-          text: `Check out ${hotel.name} on Staylane`,
-          url: window.location.href,
-        });
-      } catch (err) {}
-    } else {
-      navigator.clipboard?.writeText(window.location.href);
-      setShowShareToast(true);
-      setTimeout(() => setShowShareToast(false), 2000);
-    }
-  };
+  const loadRates=useCallback(async()=>{
+    if(!id||!stay?.checkIn||!stay?.checkOut||stay.checkOut<=stay.checkIn)return;
+    setRateLoading(true);setRateError("");
+    try{const res=await fetch(`/api/hotels/${encodeURIComponent(id)}/rates`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(stay)});const json=await res.json();if(!res.ok||!json.success)throw new Error(json.error?.message||"Rates are unavailable.");setOffers(json.data?.offers||[]);setSelected(null);}
+    catch(e){setRateError(e.message||"We couldn’t check rates.");}finally{setRateLoading(false);}
+  },[id,stay]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(()=>{loadRates();},[loadRates]);
 
-  const handleProceedToCheckout = () => {
-    router.push(
-      `/checkout?hotel=${hotel.slug}&suite=${encodeURIComponent(
-        selectedSuite?.name || "Deluxe King Room"
-      )}&price=${selectedSuite?.price || 185}`
-    );
-  };
+  const continueBooking=()=>{if(!selected)return;try{sessionStorage.setItem("staylane:selected-offer",selected.offerToken);sessionStorage.setItem("staylane:selected-hotel",JSON.stringify({hotelId:hotel.hotelId,name:hotel.name}));}catch{}router.push("/checkout");};
+  if(loading)return <main className="mx-auto min-h-[70vh] w-full max-w-7xl px-5 py-12 md:px-8"><div className="h-8 w-1/2 animate-pulse rounded bg-surface-sand"/><div className="mt-6 aspect-[16/7] animate-pulse rounded-2xl bg-surface-sand"/><p className="mt-5 text-sm text-text-secondary">Loading property details…</p></main>;
+  if(error||!hotel)return <main className="mx-auto min-h-[70vh] max-w-3xl px-5 py-16 text-center"><h1 className="font-serif text-3xl text-on-surface">This stay isn’t available right now</h1><p role="alert" className="mt-3 text-sm text-text-secondary">{error||"Property not found."}</p><Link href="/hotels" className="mt-6 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Back to stays</Link></main>;
 
-  return (
-    <div className="flex flex-col w-full min-h-screen">
-      {/* Top Breadcrumb & Share Section */}
-      <section className="max-w-7xl mx-auto w-full px-4 md:px-8 pt-4 pb-3 flex items-center justify-between">
-        <Link
-          href="/hotels"
-          className="inline-flex items-center gap-1.5 text-primary hover:text-primary-hover text-xs font-semibold transition-colors"
-        >
-          <span className="material-symbols-outlined text-[18px]">west</span>
-          <span>{hotel.city || "Oaxaca Centro"} stays</span>
-        </Link>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleShare}
-            aria-label="Share this stay"
-            className="w-9 h-9 rounded-full bg-surface-sand flex items-center justify-center text-on-surface hover:bg-surface-oyster transition-all active:scale-95 cursor-pointer relative"
-          >
-            <span className="material-symbols-outlined text-[18px]">share</span>
-            {showShareToast && (
-              <span className="absolute -bottom-8 right-0 bg-on-surface text-white text-[10px] px-2 py-0.5 rounded shadow whitespace-nowrap">
-                Link copied!
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsSaved(!isSaved)}
-            aria-label="Save to wishlist"
-            className="w-9 h-9 rounded-full bg-surface-sand flex items-center justify-center text-primary hover:bg-surface-oyster transition-all active:scale-95 cursor-pointer"
-          >
-            <span
-              className="material-symbols-outlined text-[18px]"
-              style={{ fontVariationSettings: isSaved ? "'FILL' 1" : "'FILL' 0" }}
-            >
-              favorite
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* Main Container */}
-      <div className="max-w-7xl mx-auto w-full px-4 md:px-8 pb-32 flex flex-col lg:flex-row gap-10">
-        {/* Left Column: Photos & Details */}
-        <div className="flex-1 flex flex-col gap-8">
-          {/* Gallery Section */}
-          <section className="flex flex-col gap-3">
-            <div className="relative w-full aspect-[4/3] md:aspect-[16/10] rounded-2xl overflow-hidden shadow-sm bg-surface-container">
-              <img
-                src={hotel.images[activeImageIndex] || hotel.images[0]}
-                alt={hotel.name}
-                className="w-full h-full object-cover select-none transition-all duration-300"
-              />
-
-              {/* Verified Badge */}
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1.5 bg-surface-card/95 backdrop-blur-md rounded-full text-secondary shadow-sm">
-                <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                  verified
-                </span>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-secondary">
-                  Verified Staylane Craft
-                </span>
-              </div>
-
-              {/* Photo Counter Pill */}
-              <div className="absolute bottom-3 right-3 flex items-center gap-1 px-3 py-1 bg-black/75 backdrop-blur-sm rounded-full text-white shadow-sm text-xs font-medium">
-                <span className="material-symbols-outlined text-[15px]">photo_library</span>
-                <span>
-                  {activeImageIndex + 1} of {hotel.images.length} photos
-                </span>
-              </div>
-            </div>
-
-            {/* Thumbnail Strip */}
-            <div className="flex items-center gap-3 overflow-x-auto pb-1 no-scrollbar">
-              {hotel.images.map((img, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveImageIndex(idx)}
-                  className={`relative flex-shrink-0 w-20 h-16 rounded-xl overflow-hidden transition-all cursor-pointer ${
-                    activeImageIndex === idx ? "ring-2 ring-primary ring-offset-2" : "opacity-80 hover:opacity-100"
-                  }`}
-                >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {/* Hotel Header & Attributes */}
-          <section className="flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded bg-badge-green-subtle text-secondary text-xs font-bold">
-                ★ {hotel.rating} {hotel.ratingLabel}
-              </span>
-              <span className="text-text-secondary text-xs">{hotel.reviewCount} verified stays</span>
-            </div>
-
-            <h1 className="font-serif text-3xl md:text-4xl font-semibold text-on-surface tracking-tight leading-snug">
-              {hotel.name}
-            </h1>
-
-            <div className="flex items-start gap-2 text-text-secondary">
-              <span className="material-symbols-outlined text-[18px] text-primary shrink-0 mt-0.5">location_on</span>
-              <p className="text-xs sm:text-sm leading-relaxed">
-                {hotel.address}
-              </p>
-            </div>
-
-            {/* Editorial Key Attributes Badges */}
-            <div className="flex flex-wrap gap-2 pt-2">
-              {hotel.badges?.map((b, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sand text-on-surface text-xs font-medium"
-                >
-                  <span className={`material-symbols-outlined text-[16px] ${b.color}`}>{b.icon}</span>
-                  <span>{b.label}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Staylane Honest Review Highlight Quote Card */}
-          {hotel.reviewQuote && (
-            <section className="bg-surface-card rounded-2xl p-5 md:p-6 shadow-sm border border-border-muted/50 flex flex-col gap-3">
-              <div className="flex items-center gap-2 text-primary">
-                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                  format_quote
-                </span>
-                <span className="text-[11px] uppercase tracking-wider font-bold text-text-secondary">
-                  The Staylane Honest Lens
-                </span>
-              </div>
-
-              <blockquote className="font-serif text-base md:text-lg italic text-on-surface leading-snug">
-                “{hotel.reviewQuote.text}”
-              </blockquote>
-
-              <div className="mt-2 flex items-center justify-between text-xs text-text-secondary">
-                <span className="flex items-center gap-2 font-medium">
-                  <span className="w-6 h-6 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold text-xs">
-                    {hotel.reviewQuote.author[0]}
-                  </span>
-                  <span>{hotel.reviewQuote.author} · {hotel.reviewQuote.detail}</span>
-                </span>
-                <span className="text-secondary font-semibold">Verified Resident</span>
-              </div>
-            </section>
-          )}
-
-          {/* Available Room Selection */}
-          <section className="flex flex-col gap-4">
-            <div className="flex items-baseline justify-between">
-              <h2 className="font-serif text-2xl font-semibold text-on-surface">Available Suites</h2>
-              <span className="text-xs text-text-secondary">Oct 14 – 19 (5 nights)</span>
-            </div>
-
-            <div className="space-y-4">
-              {hotel.suites?.map((suite) => {
-                const isSelected = selectedSuite?.id === suite.id;
-                return (
-                  <div
-                    key={suite.id}
-                    className={`bg-surface-card rounded-2xl overflow-hidden shadow-sm border transition-all ${
-                      isSelected
-                        ? "border-primary ring-2 ring-primary/20 shadow-md"
-                        : "border-border-muted/60 hover:border-border-muted"
-                    }`}
-                  >
-                    <div className="relative w-full aspect-[16/9] md:aspect-[21/9]">
-                      <img src={suite.image} alt={suite.name} className="w-full h-full object-cover" />
-                      {isSelected && (
-                        <div className="absolute top-3 left-3 px-3 py-1 bg-primary text-white rounded text-[11px] uppercase tracking-wider font-bold">
-                          Selected Room
-                        </div>
-                      )}
-                      <div className="absolute top-3 right-3 px-3 py-1 bg-surface-card/90 backdrop-blur-sm rounded text-on-surface text-[11px] font-medium">
-                        {suite.size}
-                      </div>
-                    </div>
-
-                    <div className="p-4 md:p-6 flex flex-col gap-3">
-                      <div>
-                        <h3 className="font-serif text-lg md:text-xl font-semibold text-on-surface">
-                          {suite.name}
-                        </h3>
-                        <p className="text-xs text-text-secondary mt-0.5">{suite.desc}</p>
-                      </div>
-
-                      {/* Amenities Grid */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-2 text-text-secondary text-xs">
-                        {suite.amenities?.map((am, i) => (
-                          <div key={i} className="flex items-center gap-1.5">
-                            <span className="material-symbols-outlined text-[17px] text-on-surface">{am.icon}</span>
-                            <span>{am.label}</span>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="bg-badge-green-subtle rounded-xl p-2.5 text-secondary text-xs font-medium flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                        <span>{suite.cancellation}</span>
-                      </div>
-
-                      <div className="pt-3 border-t border-border-muted/40 flex items-end justify-between">
-                        <div>
-                          <div className="flex items-baseline gap-1">
-                            <span className="font-serif text-2xl font-bold text-on-surface">${suite.price}</span>
-                            <span className="text-xs text-text-secondary">/ night</span>
-                          </div>
-                          <p className="text-[11px] text-text-secondary">
-                            Total ${suite.total} ({suite.nights} nights, all taxes incl.)
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSuite(suite)}
-                          className={`px-5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-badge-green-subtle text-secondary font-bold flex items-center gap-1"
-                              : "bg-surface-sand text-primary hover:bg-primary-subtle"
-                          }`}
-                        >
-                          {isSelected ? (
-                            <>
-                              <span className="material-symbols-outlined text-[16px]">done</span>
-                              <span>Selected</span>
-                            </>
-                          ) : (
-                            "Select Suite"
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Property Policies & Honest Transparency */}
-          <section className="bg-surface-sand rounded-2xl p-5 md:p-6 text-on-surface border border-border-muted/50">
-            <h3 className="font-serif text-lg font-semibold mb-4">Staylane Integrity & Policies</h3>
-            <div className="space-y-4 text-xs">
-              <div className="flex items-start gap-3">
-                <span className="material-symbols-outlined text-[20px] text-primary shrink-0">schedule</span>
-                <div>
-                  <p className="font-semibold text-on-surface">Check-in: 15:00 · Check-out: 11:00</p>
-                  <p className="text-text-secondary">
-                    Complimentary luggage holding and flexible late check-out upon suite availability.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <span className="material-symbols-outlined text-[20px] text-secondary shrink-0">volume_off</span>
-                <div>
-                  <p className="font-semibold text-on-surface">Our Sound Guarantee</p>
-                  <p className="text-text-secondary">
-                    Verified double-glazed courtyard windows and interior-facing layouts for uncompromised sleep quality.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <span className="material-symbols-outlined text-[20px] text-tertiary shrink-0">local_bar</span>
-                <div>
-                  <p className="font-semibold text-on-surface">Resident Mezcal Tastings</p>
-                  <p className="text-text-secondary">
-                    Daily complimentary courtyard pour at 18:00 showcasing artisanal Oaxacan palenques.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        {/* Right Column: Desktop Booking Sidebar */}
-        <div className="hidden lg:block w-88 shrink-0">
-          <div className="sticky top-24 bg-surface-card rounded-2xl p-6 shadow-md border border-border-muted/60 flex flex-col gap-5">
-            <div className="flex justify-between items-baseline border-b border-border-muted/50 pb-4">
-              <div>
-                <span className="font-serif text-3xl font-bold text-primary">${selectedSuite?.price || 185}</span>
-                <span className="text-xs text-text-secondary"> / night</span>
-              </div>
-              <span className="text-xs text-secondary font-semibold bg-badge-green-subtle px-2 py-0.5 rounded">
-                Taxes included
-              </span>
-            </div>
-
-            <div className="bg-surface-sand rounded-xl p-3 flex flex-col gap-2 text-xs">
-              <div className="flex justify-between text-text-secondary">
-                <span>Selected:</span>
-                <span className="font-semibold text-on-surface truncate">{selectedSuite?.name}</span>
-              </div>
-              <div className="flex justify-between text-text-secondary">
-                <span>Dates:</span>
-                <span className="font-medium text-on-surface">Oct 14 – 19 (5 nights)</span>
-              </div>
-              <div className="flex justify-between text-text-secondary">
-                <span>Guests:</span>
-                <span className="font-medium text-on-surface">2 adults</span>
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs text-text-secondary border-b border-border-muted/50 pb-4">
-              <div className="flex justify-between">
-                <span>${selectedSuite?.price || 185} × 5 nights</span>
-                <span className="font-semibold text-on-surface">${(selectedSuite?.price || 185) * 5}</span>
-              </div>
-              <div className="flex justify-between text-secondary">
-                <span>Direct booking guarantee</span>
-                <span className="font-semibold">Included</span>
-              </div>
-            </div>
-
-            <button
-              onClick={handleProceedToCheckout}
-              type="button"
-              className="w-full py-3.5 bg-primary hover:bg-primary-hover active:scale-[0.99] text-white rounded-xl font-semibold text-sm shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
-            >
-              <span>Reserve {selectedSuite?.name.split(" ")[0]}</span>
-              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-            </button>
-
-            <p className="text-[11px] text-center text-text-secondary">
-              Zero upfront risk. Free cancellation until Oct 12.
-            </p>
-          </div>
-        </div>
+  const photos=hotel.images?.map((x)=>x.urlHd||x.url).filter(Boolean)||[]; if(!photos.length&&hotel.mainPhoto)photos.push(hotel.mainPhoto);
+  return <div className="flex flex-col"><main className="mx-auto w-full max-w-7xl px-5 pb-20 pt-6 md:px-8">
+    <Link href="/hotels" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"><span aria-hidden="true">←</span>Back to stays</Link>
+    <div className="mt-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs text-text-secondary">{[hotel.city,hotel.country].filter(Boolean).join(", ")}</p><h1 className="mt-1 font-serif text-3xl font-medium text-on-surface md:text-4xl">{hotel.name}</h1>{hotel.address&&<p className="mt-2 flex items-center gap-1 text-sm text-text-secondary"><span className="material-symbols-outlined text-[18px]">location_on</span>{hotel.address}</p>}</div><div className="flex gap-2">{Number.isFinite(hotel.rating)&&<span className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white">{hotel.rating} guest rating</span>}{Number.isFinite(hotel.stars)&&<span className="rounded-lg bg-surface-sand px-3 py-2 text-sm font-semibold text-on-surface">{hotel.stars} stars</span>}</div></div>
+    <section aria-label="Property photos" className="mt-6 grid gap-2 overflow-hidden rounded-2xl md:grid-cols-[1.4fr_1fr]"><div className="relative aspect-[4/3] bg-surface-sand md:aspect-[16/10]">{photos.length>0?<img src={photos[imageIndex]} alt={hotel.name} className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center text-text-secondary">Photos unavailable</div>}{photos.length>1&&<div className="absolute inset-x-3 bottom-3 flex justify-between"><button type="button" aria-label="Previous photo" onClick={()=>setImageIndex((imageIndex+photos.length-1)%photos.length)} className="h-11 w-11 rounded-full bg-white/95 text-on-surface">‹</button><span className="rounded-full bg-black/65 px-3 py-2 text-xs text-white">{imageIndex+1} of {photos.length}</span><button type="button" aria-label="Next photo" onClick={()=>setImageIndex((imageIndex+1)%photos.length)} className="h-11 w-11 rounded-full bg-white/95 text-on-surface">›</button></div>}</div><div className="hidden grid-cols-2 grid-rows-2 gap-2 md:grid">{photos.slice(1,5).map((photo,i)=><button key={photo} type="button" onClick={()=>setImageIndex(i+1)} className="overflow-hidden bg-surface-sand"><img src={photo} alt={`${hotel.name} view ${i+2}`} loading="lazy" className="h-full w-full object-cover transition-transform hover:scale-105"/></button>)}</div></section>
+    <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_370px]">
+      <div><section><h2 className="font-serif text-2xl text-on-surface">About this stay</h2><p className="mt-3 whitespace-pre-line text-sm leading-7 text-text-secondary">{hotel.description||"A full description has not been provided for this property."}</p></section>
+        {!!hotel.facilities?.length&&<section className="mt-8"><h2 className="font-serif text-2xl text-on-surface">Amenities</h2><ul className="mt-4 grid gap-3 sm:grid-cols-2">{hotel.facilities.map((f)=><li key={f.id||f.name} className="flex items-center gap-2 text-sm text-on-surface"><span className="material-symbols-outlined text-[18px] text-primary">check</span>{f.name}</li>)}</ul></section>}
+        <section className="mt-10"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-serif text-2xl text-on-surface">Available rates</h2><p className="mt-1 text-sm text-text-secondary">Rates are checked for your selected dates.</p></div>{!stay?.checkIn&&<Link href="/" className="text-sm font-semibold text-primary">Add dates to search</Link>}</div>
+          {rateLoading&&<p className="mt-5 rounded-xl bg-white p-5 text-sm text-text-secondary">Checking current rates…</p>}
+          {rateError&&<div role="alert" className="mt-5 rounded-xl border border-red-200 bg-white p-5"><p className="text-sm text-red-800">{rateError}</p><button type="button" onClick={loadRates} className="mt-3 min-h-10 rounded-full bg-primary px-4 text-sm font-semibold text-white">Try again</button></div>}
+          {!rateLoading&&!rateError&&stay?.checkIn&&offers.length===0&&<p className="mt-5 rounded-xl border border-border-muted bg-white p-5 text-sm text-text-secondary">No rates were returned for these dates. Try different dates.</p>}
+          {offers.map((offer)=>{const price=currency(offer.price?.supplierTotal);const refundable=offer.refundable===true;return <article key={offer.offerId} className={`mt-4 rounded-2xl border bg-white p-5 ${selected?.offerToken===offer.offerToken?"border-primary ring-2 ring-primary/15":"border-border-muted"}`}><div className="flex flex-wrap justify-between gap-4"><div><h3 className="font-serif text-xl text-on-surface">{offer.name||"Available room rate"}</h3><p className="mt-1 text-sm text-text-secondary">{offer.rooms?.length||1} room{offer.rooms?.length===1?"":"s"}{offer.rooms?.[0]?.boardName?` · ${offer.rooms[0].boardName}`:""}</p></div><div className="text-right"><p className="text-xl font-semibold tabular-nums">{price}</p><p className="text-xs text-text-secondary">Supplier rate total</p></div></div><div className={`mt-4 rounded-lg px-3 py-2 text-sm ${refundable?"bg-badge-green-subtle text-secondary":"bg-badge-amber-subtle text-on-surface"}`}>{refundable?"Refundable rate":offer.refundable===false?"Non-refundable rate":"Cancellation terms not provided"}</div>{offer.price?.taxesPayableAtHotel&&<p className="mt-2 text-xs text-text-secondary">Additional taxes payable at property: {currency(offer.price.taxesPayableAtHotel)}</p>}<button type="button" onClick={()=>setSelected(offer)} className={`mt-4 min-h-11 rounded-full px-5 text-sm font-semibold ${selected?.offerToken===offer.offerToken?"bg-primary-subtle text-primary":"bg-surface-sand text-on-surface hover:bg-surface-oyster"}`}>{selected?.offerToken===offer.offerToken?"Selected":"Choose this rate"}</button></article>;})}
+        </section>
+        {hotel.importantInformation&&<section className="mt-8 rounded-2xl bg-surface-sand p-5"><h2 className="font-serif text-xl text-on-surface">Important information</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-text-secondary">{hotel.importantInformation}</p></section>}
       </div>
-
-      {/* Sticky Mobile Bottom Booking Bar matching Screen 2 */}
-      <div className="lg:hidden fixed bottom-16 sm:bottom-0 left-0 right-0 z-40 bg-surface-card/95 backdrop-blur-md border-t border-border-muted/50 shadow-[0_-4px_20px_rgba(28,26,24,0.08)]">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex flex-col min-w-0">
-            <div className="flex items-baseline gap-1">
-              <span className="font-serif text-xl font-bold text-on-surface">
-                ${selectedSuite?.price || 185}
-              </span>
-              <span className="text-xs text-text-secondary">/ night</span>
-            </div>
-            <p className="text-[11px] text-text-secondary truncate">
-              Total ${selectedSuite?.total || 925} · 5 nights (all taxes incl.)
-            </p>
-          </div>
-
-          <button
-            onClick={handleProceedToCheckout}
-            type="button"
-            className="h-11 px-5 rounded-xl bg-primary hover:bg-primary-hover active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shrink-0 shadow-sm transition-all cursor-pointer"
-          >
-            <span>Reserve {selectedSuite?.name.split(" ")[0] || "Room"}</span>
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-          </button>
-        </div>
-      </div>
-
-      <Footer />
+      <aside className="hidden lg:block"><div className="sticky top-24 rounded-2xl border border-border-muted bg-white p-6 shadow-sm"><h2 className="font-serif text-xl text-on-surface">Your stay</h2><p className="mt-3 text-sm text-text-secondary">{stay?.checkIn?`${stay.checkIn} – ${stay.checkOut}`:"Choose travel dates to see available rates."}</p><p className="mt-1 text-sm text-text-secondary">{stay?.rooms?.reduce((n,r)=>n+r.adults,0)||2} guests · {stay?.rooms?.length||1} room</p>{selected&&<><div className="my-4 border-t border-border-muted"/><div className="flex justify-between gap-2 text-sm"><span className="text-text-secondary">Selected rate</span><span className="text-right font-medium">{selected.name||"Room rate"}</span></div><p className="mt-3 text-xl font-semibold">{currency(selected.price?.supplierTotal)}</p><p className="text-xs text-text-secondary">Supplier rate total; final payable amount is confirmed during booking.</p></>}<button disabled={!selected} onClick={continueBooking} className="mt-5 min-h-12 w-full rounded-full bg-primary text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Continue</button></div></aside>
     </div>
-  );
+    {selected&&<div className="fixed inset-x-0 bottom-0 z-40 border-t border-border-muted bg-white p-4 shadow-xl lg:hidden"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4"><div className="min-w-0"><p className="truncate text-xs text-text-secondary">{selected.name||"Selected rate"}</p><p className="font-semibold">{currency(selected.price?.supplierTotal)} <span className="text-[11px] font-normal text-text-secondary">supplier total</span></p></div><button onClick={continueBooking} className="min-h-12 shrink-0 rounded-full bg-primary px-6 text-sm font-semibold text-white">Continue</button></div></div>}
+    </main><Footer/></div>;
 }
-
