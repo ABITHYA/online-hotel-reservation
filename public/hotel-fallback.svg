@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="Hotel image unavailable">
+  <rect width="1200" height="800" fill="#eee8dd"/>
+  <path d="M0 570 300 340l170 130 220-260 510 360v230H0z" fill="#d8c8b2"/>
+  <path d="M400 600V370h400v230M500 600V450h110v150m90 0V450h50v80h-50" fill="none" stroke="#967c63" stroke-width="24"/>
+  <text x="600" y="720" text-anchor="middle" font-family="sans-serif" font-size="34" fill="#705d4a">Image unavailable</text>
+</svg>
