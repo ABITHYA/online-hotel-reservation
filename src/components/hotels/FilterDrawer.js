@@ -3,8 +3,8 @@
 
 import { useState } from "react";
 
-export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters = {} }) {
-  const [maxPrice, setMaxPrice] = useState(initialFilters.maxPrice ?? 10000);
+export default function FilterDrawer({ id = "hotel-search-filters", isOpen, onClose, onApply, initialFilters = {} }) {
+  const [maxPrice, setMaxPrice] = useState(initialFilters.maxPrice ?? 50000);
   const [minRating, setMinRating] = useState(initialFilters.minRating ?? "Any");
   const [minStars, setMinStars] = useState(initialFilters.minStars ?? "Any");
   const [refundableOnly, setRefundableOnly] = useState(initialFilters.refundableOnly ?? false);
@@ -12,7 +12,7 @@ export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters 
   if (!isOpen) return null;
 
   const handleReset = () => {
-    setMaxPrice(10000);
+    setMaxPrice(50000);
     setMinRating("Any");
     setMinStars("Any");
     setRefundableOnly(false);
@@ -20,7 +20,7 @@ export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters 
 
   const handleApply = () => {
     const filters = {
-      maxPrice,
+      ...(maxPrice < 50000 && { maxPrice }),
       ...(minRating !== "Any" && {
         minRating: Number(minRating),
       }),
@@ -36,18 +36,25 @@ export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center md:justify-center bg-black/40 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-sm transition-opacity md:items-center md:justify-center"
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-lg max-h-[90vh] bg-surface-card rounded-t-3xl md:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+        id={id}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="hotel-filter-title"
+        className="flex max-h-[90vh] w-full animate-in slide-in-from-bottom flex-col overflow-hidden rounded-t-3xl bg-surface-card shadow-2xl md:max-w-lg md:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 md:p-6 border-b border-border-muted/50 flex items-center justify-between">
-          <h3 className="font-serif text-xl font-semibold text-on-surface">
-            Filters & Preferences
-          </h3>
+        <div className="flex items-center justify-between border-b border-border-muted/50 p-4 md:p-6">
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-primary">tune</span>
+            <h3 id="hotel-filter-title" className="font-serif text-xl font-semibold text-on-surface">
+              Filters & Preferences
+            </h3>
+          </div>
 
           <button
             onClick={onClose}
@@ -69,7 +76,7 @@ export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters 
                 Maximum Price Per Night
               </span>
               <span className="text-sm font-bold text-primary">
-                ₹{maxPrice.toLocaleString("en-IN")}
+                {maxPrice >= 50000 ? "Any price" : "\u20B9" + maxPrice.toLocaleString("en-IN") + " / night"}
               </span>
             </div>
 
@@ -157,7 +164,7 @@ export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters 
           <button
             type="button"
             onClick={handleReset}
-            className="px-5 py-3 rounded-xl bg-surface-sand text-on-surface font-semibold text-sm"
+            className="cursor-pointer rounded-xl bg-surface-sand px-5 py-3 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-container"
           >
             Reset
           </button>
@@ -165,7 +172,7 @@ export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters 
           <button
             type="button"
             onClick={handleApply}
-            className="flex-1 py-3 rounded-xl bg-primary text-white font-semibold text-sm"
+            className="flex-1 cursor-pointer rounded-xl bg-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
           >
             Show Stays
           </button>

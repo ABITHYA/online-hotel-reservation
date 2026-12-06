@@ -99,7 +99,7 @@ export default function HeroSearch() {
   };
 
   return (
-    <div className="bg-surface-card rounded-2xl p-4 md:p-6 shadow-md border border-border-muted/50 flex flex-col gap-4">
+    <div id="stay-search" className="scroll-mt-20 bg-surface-card rounded-2xl p-4 md:p-6 shadow-md border border-border-muted/50 flex flex-col gap-4">
       <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-3">
 
         {/* Destination */}

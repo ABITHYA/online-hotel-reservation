@@ -71,7 +71,7 @@ export default function SignUpPage() {
               </Link>
               <h2 className="font-serif text-2xl font-semibold text-on-surface">Create your account</h2>
               <p className="text-xs text-text-secondary mt-1">
-                Unlock honest rates in Indian Rupees (₹) with verified host communication.
+                Create your Staylane account to save stays and manage your bookings.
               </p>
             </div>
 

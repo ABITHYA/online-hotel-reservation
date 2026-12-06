@@ -3,7 +3,6 @@
 import Link from "next/link";
 import HeroSearch from "@/components/home/HeroSearch";
 import Footer from "@/components/layout/Footer";
-import { EDITORIAL_COLLECTIONS } from "@/lib/data/hotels";
 import { useUser } from "@/context/UserContext";
 
 export default function Home() {
@@ -52,79 +51,37 @@ export default function Home() {
         <HeroSearch />
       </section>
 
-      {/* Curated Editorial Collections */}
+      {/* Editorial pathways without suggesting static inventory or rates */}
       <section className="py-8 bg-surface-sand/40 border-y border-border-muted/50">
         <div className="max-w-7xl mx-auto px-4 md:px-8 flex flex-col gap-6">
-          <div className="flex items-end justify-between">
+          <div className="flex items-end justify-between gap-4">
             <div>
-              <span className="text-xs text-primary uppercase tracking-wider font-semibold">
-                Volume IV
-              </span>
-              <h2 className="font-serif text-2xl md:text-3xl font-semibold text-on-surface">
-                Curated collections
-              </h2>
-              <p className="text-sm text-text-secondary mt-1">
-                Hand-picked royal forts, clifftop sanctuaries, and international ryokans
-              </p>
+              <span className="text-xs text-primary uppercase tracking-wider font-semibold">Find your kind of stay</span>
+              <h2 className="font-serif text-2xl md:text-3xl font-semibold text-on-surface">Start with the feeling, then explore live availability</h2>
+              <p className="text-sm text-text-secondary mt-1">Search results, room options and prices come from current supplier inventory for your dates.</p>
             </div>
-            <Link
-              href="/hotels"
-              className="text-xs md:text-sm font-semibold text-primary hover:underline flex items-center gap-1"
-            >
-              <span>See all (18)</span>
-              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-            </Link>
+            <a href="#stay-search" className="hidden text-xs md:text-sm font-semibold text-primary hover:underline sm:flex items-center gap-1">
+              <span>Start a search</span><span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </a>
           </div>
-
-          {/* Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {EDITORIAL_COLLECTIONS.map((col) => (
-              <article
-                key={col.id}
-                className="bg-surface-card rounded-2xl overflow-hidden shadow-sm border border-border-muted/50 flex flex-col group hover:shadow-md transition-all duration-300"
-              >
-                <div className="relative w-full h-48 md:h-56 overflow-hidden bg-surface-sand">
-                  <img
-                    src={col.image}
-                    alt={col.title}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute top-3 left-3 bg-surface-card/95 backdrop-blur-md px-3 py-1 rounded-full text-on-surface text-xs font-semibold shadow-sm">
-                    {col.priceText}
-                  </div>
-                  <button
-                    aria-label="Save to wishlist"
-                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-card/90 flex items-center justify-center text-on-surface shadow-sm hover:text-primary transition-colors cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">favorite</span>
-                  </button>
+            {[
+              { icon: "castle", title: "Heritage & character", text: "Look for distinctive architecture and a sense of place in live search results." },
+              { icon: "water_lux", title: "A slower escape", text: "Explore available stays for the dates and destination you choose." },
+              { icon: "location_city", title: "A city of your own", text: "Compare real properties, room terms and supplier rates before you book." },
+            ].map((item) => (
+              <a key={item.title} href="#stay-search" className="group flex min-h-48 flex-col justify-between rounded-2xl border border-border-muted/50 bg-surface-card p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                <span className="material-symbols-outlined flex h-11 w-11 items-center justify-center rounded-full bg-primary-subtle text-[23px] text-primary" aria-hidden="true">{item.icon}</span>
+                <div className="mt-5">
+                  <h3 className="font-serif text-lg font-semibold text-on-surface transition-colors group-hover:text-primary">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-text-secondary">{item.text}</p>
                 </div>
-
-                <div className="p-4 md:p-5 flex flex-col gap-2 flex-1 justify-between">
-                  <div>
-                    <div className="flex items-center gap-1.5 text-text-secondary text-xs font-semibold mb-1">
-                      <span className="material-symbols-outlined text-[15px] text-primary">{col.icon}</span>
-                      <span>{col.regions}</span>
-                    </div>
-                    <h3 className="font-serif text-lg font-semibold text-on-surface leading-snug group-hover:text-primary transition-colors">
-                      {col.title}
-                    </h3>
-                    <p className="text-xs text-text-secondary mt-1 line-clamp-2 leading-relaxed">
-                      {col.tagline}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-border-muted/40 flex items-center justify-between text-xs text-text-secondary">
-                    <span>{col.curatedCount}</span>
-                    <span className="text-secondary font-bold">{col.rating}</span>
-                  </div>
-                </div>
-              </article>
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary">Search live stays <span className="material-symbols-outlined text-base" aria-hidden="true">arrow_forward</span></span>
+              </a>
             ))}
           </div>
         </div>
       </section>
-
       {/* The Staylane Standard Strip */}
       <section className="px-4 md:px-8 py-14 max-w-7xl mx-auto w-full flex flex-col gap-8">
         <div className="flex flex-col gap-1 max-w-xl">
@@ -132,10 +89,10 @@ export default function Home() {
             The Staylane Standard
           </span>
           <h2 className="font-serif text-2xl md:text-3xl font-semibold text-on-surface">
-            Honest hospitality, no asterisks
+            Travel details you can check before booking
           </h2>
           <p className="text-sm text-text-secondary">
-            Built for travelers tired of hidden convenience fees and sterile corporate hotel rooms.
+            Compare live supplier information, review the selected room terms and complete payment through the secured booking flow.
           </p>
         </div>
 
@@ -146,10 +103,10 @@ export default function Home() {
             </div>
             <div className="flex flex-col gap-1.5">
               <h3 className="font-serif text-lg font-semibold text-on-surface">
-                No hidden charges at reception
+                Review the full rate
               </h3>
               <p className="text-xs text-text-secondary leading-relaxed">
-                The nightly tariff you see in Indian Rupees (₹) includes GST, municipal tourist tax, and cleaning fees upfront.
+                Rate totals, currency and any supplied tax details are shown from the selected offer. Check the cancellation and payment terms before continuing.
               </p>
             </div>
           </div>
@@ -160,10 +117,10 @@ export default function Home() {
             </div>
             <div className="flex flex-col gap-1.5">
               <h3 className="font-serif text-lg font-semibold text-on-surface">
-                Vetted for heritage character
+                Choose from live inventory
               </h3>
               <p className="text-xs text-text-secondary leading-relaxed">
-                Every property is personally inspected for natural daylight, acoustic quietness, heritage craftsmanship, and organic dining.
+                Hotel details and availability are loaded from the supplier for your destination and travel dates.
               </p>
             </div>
           </div>
@@ -174,10 +131,10 @@ export default function Home() {
             </div>
             <div className="flex flex-col gap-1.5">
               <h3 className="font-serif text-lg font-semibold text-on-surface">
-                Human support in under 3 mins
+                Protected booking flow
               </h3>
               <p className="text-xs text-text-secondary leading-relaxed">
-                Real concierges in Jaipur, Goa, Tokyo, and Lisbon reachable directly via WhatsApp. Zero algorithmic auto-replies.
+                Payment is verified by the server before a supplier booking is attempted. Uncertain supplier outcomes are held for review.
               </p>
             </div>
           </div>

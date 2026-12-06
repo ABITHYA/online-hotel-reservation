@@ -29,6 +29,9 @@ function HotelsSearchContent() {
   const [sort, setSort] = useState("price_asc");
   const [activeQuickFilter, setActiveQuickFilter] = useState(null);
   const [meta, setMeta] = useState(null);
+  const activeFilterCount = Object.values(filters).filter(
+    (value) => value !== false && value !== null && value !== undefined
+  ).length;
 
   const placeId = searchParams.get("placeId");
   const city = searchParams.get("city") || "Selected destination";
@@ -179,6 +182,7 @@ function HotelsSearchContent() {
 
   function updateFilters(nextFilters) {
     const { maxPrice: maxPricePerNight, ...otherFilters } = nextFilters || {};
+    setActiveQuickFilter(null);
     setFilters({
       ...otherFilters,
       ...(Number.isFinite(maxPricePerNight) ? { maxPrice: maxPricePerNight * nights } : {}),
@@ -274,12 +278,20 @@ function HotelsSearchContent() {
               <button
                 onClick={() => setIsFilterOpen(true)}
                 type="button"
-                className="flex items-center gap-1.5 bg-surface-card px-3.5 py-2 rounded-xl shadow-sm border border-border-muted/60"
+                aria-label={activeFilterCount ? `Filter results, ${activeFilterCount} active` : "Filter results"}
+                aria-expanded={isFilterOpen}
+                aria-controls="hotel-search-filters"
+                className="flex items-center gap-1.5 rounded-xl border border-border-muted/60 bg-surface-card px-3.5 py-2 shadow-sm transition-colors hover:bg-surface-sand"
               >
                 <span className="material-symbols-outlined text-primary">
                   tune
                 </span>
                 <span className="text-xs font-semibold">Filter</span>
+                {activeFilterCount > 0 && (
+                  <span aria-hidden="true" className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
               </button>
 
             </div>
@@ -291,14 +303,16 @@ function HotelsSearchContent() {
               <button
                 key={pill}
                 type="button"
+                aria-pressed={activeQuickFilter === pill}
                 onClick={() => applyQuickFilter(pill)}
-                className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 ${
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   activeQuickFilter === pill
-                    ? "bg-on-surface text-white"
-                    : "bg-surface-card text-on-surface border border-border-muted/50"
+                    ? "bg-on-surface text-white shadow-sm"
+                    : "border border-border-muted/50 bg-surface-card text-on-surface hover:bg-surface-sand"
                 }`}
               >
                 {pill}
+                {activeQuickFilter === pill && <span aria-hidden="true" className="material-symbols-outlined text-[14px]">check</span>}
               </button>
             ))}
           </div>
@@ -424,6 +438,7 @@ function HotelsSearchContent() {
 
       {hasSearch && <FilterDrawer
         key={isFilterOpen ? "open" : "closed"}
+        id="hotel-search-filters"
         isOpen={isFilterOpen}
         onClose={() => setIsFilterOpen(false)}
         initialFilters={{

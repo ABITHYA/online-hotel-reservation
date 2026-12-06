@@ -4,6 +4,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import BookingsTab from "@/components/profile/BookingsTab";
 
+function profileInitials(value) {
+  return typeof value === "string"
+    ? value.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")
+    : "";
+}
+
+function memberSince(value) {
+  if (typeof value !== "string") return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(date);
+}
+
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
     credentials: "same-origin",
@@ -104,17 +117,52 @@ export default function ProfilePage() {
     }
   }
 
+  const displayName = profile?.full_name?.trim() || "Your profile";
+  const initials = profileInitials(profile?.full_name) || "S";
+  const joined = memberSince(profile?.created_at);
+
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-8 sm:px-6 md:py-12">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Your account</p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-on-surface sm:text-4xl">
-          Profile
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-          Keep your contact details up to date for your Staylane account.
-        </p>
-      </div>
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-7 sm:px-6 md:py-10">
+      <header className="mb-7 overflow-hidden rounded-3xl border border-border-muted/60 bg-surface-card shadow-sm">
+        <div className="flex flex-col gap-5 bg-gradient-to-br from-surface-card via-surface-card to-surface-sand/70 p-5 sm:p-7 md:flex-row md:items-center md:justify-between md:p-8">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+            <div aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary font-serif text-xl font-semibold text-white shadow-sm sm:h-20 sm:w-20 sm:text-2xl">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Staylane account</p>
+              <h1 className="mt-1 truncate font-serif text-2xl font-semibold tracking-tight text-on-surface sm:text-3xl">
+                {displayName}
+              </h1>
+              <p className="mt-1 break-all text-sm text-text-secondary">
+                {user?.email || profile?.email || "Profile and contact details"}
+              </p>
+              {profile?.role && (
+                <p className="mt-2 inline-flex rounded-full bg-surface-sand px-2.5 py-1 text-[11px] font-semibold capitalize text-text-secondary">
+                  {profile.role} account{joined ? ` · Member since ${joined}` : ""}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <nav aria-label="Account navigation" className="flex flex-wrap gap-2 md:justify-end">
+            <Link href="/dashboard" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-muted bg-white px-4 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-sand">
+              Dashboard
+            </Link>
+            <a href="#bookings" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-muted bg-white px-4 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-sand">
+              Booking history
+            </a>
+            <Link href="/saved" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover">
+              Saved stays
+            </Link>
+          </nav>
+        </div>
+        <div className="border-t border-border-muted/50 px-5 py-3 sm:px-7 md:px-8">
+          <p className="text-sm leading-6 text-text-secondary">
+            Update the contact details used for your Staylane account and booking history.
+          </p>
+        </div>
+      </header>
 
       {status === "loading" && (
         <section className="rounded-3xl border border-border-muted/60 bg-surface-card p-6 shadow-sm" aria-live="polite">
@@ -156,8 +204,9 @@ export default function ProfilePage() {
       {status === "ready" && profile && (
         <form onSubmit={handleSubmit} className="rounded-3xl border border-border-muted/60 bg-surface-card p-5 shadow-sm sm:p-8">
           <div className="mb-6 border-b border-border-muted/50 pb-5">
-            <h2 className="font-serif text-xl font-semibold text-on-surface">Personal details</h2>
-            <p className="mt-1 text-sm text-text-secondary">Email and account role are managed by your account.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Account details</p>
+            <h2 className="mt-1 font-serif text-xl font-semibold text-on-surface">Your profile</h2>
+            <p className="mt-1 text-sm text-text-secondary">Email and account role are managed by your account. Update the name and phone number supported by your profile.</p>
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

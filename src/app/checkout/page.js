@@ -49,7 +49,11 @@ function CheckoutForm({ profile }) {
   const rooms = searchParams.get("rooms") || "1";
   const roomName = searchParams.get("room") || "Selected Room";
   const price = searchParams.get("price");
-  const currency = searchParams.get("currency") || "INR";
+  const requestedCurrency = searchParams.get("currency") || "INR";
+  const currency = /^[A-Za-z]{3}$/.test(requestedCurrency) ? requestedCurrency.toUpperCase() : "INR";
+  const requestedHotelTaxValue = searchParams.get("taxesAtHotel");
+  const requestedHotelTax = Number(requestedHotelTaxValue);
+  const hotelTaxCurrencyParam = searchParams.get("taxesCurrency");
 
   const [hotel, setHotel] = useState(null);
   const [hotelLoading, setHotelLoading] = useState(true);
@@ -71,9 +75,6 @@ function CheckoutForm({ profile }) {
   const [email, setEmail] = useState(profile?.email || "");
   const [phone, setPhone] = useState(profile?.phone?.replace(/^\+91\s*/, "") || "");
 
-  const [specialRequestsOpen, setSpecialRequestsOpen] = useState(false);
-  const [specialNotes, setSpecialNotes] = useState("");
-  const [whatsappCoord, setWhatsappCoord] = useState(true);
 
   // Fetch actual hotel details
   useEffect(() => {
@@ -123,14 +124,25 @@ function CheckoutForm({ profile }) {
   const amount = Number(price);
   const validPrice = price !== null && Number.isFinite(amount) && amount >= 0;
 
-  const formatPrice = (value) =>
+  const formatPrice = (value, currencyCode = currency) =>
     new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency,
+      currency: /^[A-Za-z]{3}$/.test(currencyCode) ? currencyCode.toUpperCase() : "INR",
       maximumFractionDigits: 2,
     }).format(value);
   const checkoutAmount = bookingResult ? Number(bookingResult.amount) : amount;
   const checkoutCurrency = bookingResult?.currency || currency;
+  const prebookSupplierTotal = prebookResult?.price?.supplierTotal;
+  const displayedSupplierAmount = prebookSupplierTotal?.amount != null && Number.isFinite(Number(prebookSupplierTotal.amount))
+    ? Number(prebookSupplierTotal.amount)
+    : amount;
+  const displayedSupplierCurrency = prebookSupplierTotal?.currency || currency;
+  const verifiedHotelTax = prebookResult?.price?.taxesPayableAtHotel;
+  const displayedHotelTax = verifiedHotelTax?.amount != null
+    ? verifiedHotelTax
+    : requestedHotelTaxValue !== null && Number.isFinite(requestedHotelTax) && requestedHotelTax >= 0
+      ? { amount: requestedHotelTax, currency: hotelTaxCurrencyParam || currency }
+      : null;
 
   const formatDate = (date) => {
     if (!date) return "Not provided";
@@ -140,18 +152,6 @@ function CheckoutForm({ profile }) {
       month: "short",
       year: "numeric",
     });
-  };
-
-  const showToast = (message) => {
-    alert(message);
-  };
-
-  const addTag = (tag) => {
-    if (!specialNotes.includes(tag)) {
-      setSpecialNotes((previous) =>
-        previous ? `${previous}, ${tag}` : tag
-      );
-    }
   };
 
   const handlePrebook = async (event) => {
@@ -351,7 +351,7 @@ function CheckoutForm({ profile }) {
   return (
     <div className="flex flex-col w-full min-h-screen">
       {/* Header */}
-      <div className="max-w-4xl mx-auto w-full px-4 md:px-8 pt-4 pb-2 flex items-center justify-between">
+      <div className="max-w-6xl mx-auto w-full px-4 md:px-8 pt-5 pb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Link
             href={`/hotels/${encodeURIComponent(hotelId)}`}
@@ -373,7 +373,7 @@ function CheckoutForm({ profile }) {
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto w-full px-4 md:px-8 py-4 flex flex-col md:flex-row gap-8">
+      <div className="max-w-6xl mx-auto w-full px-4 md:px-8 py-5 flex flex-col-reverse md:flex-row md:items-start gap-5 lg:gap-8">
         {/* Left column */}
         <div className="flex-1 flex flex-col gap-6">
           {/* Payment information */}
@@ -496,74 +496,8 @@ function CheckoutForm({ profile }) {
                 </div>
               </div>
 
-              {/* Special requests */}
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSpecialRequestsOpen(!specialRequestsOpen)
-                  }
-                  className="w-full py-2.5 px-3 bg-surface-sand/40 rounded-xl flex items-center justify-between text-left"
-                >
-                  <span className="text-xs font-medium text-on-surface">
-                    Arrival & dietary requests (optional)
-                  </span>
-                  <span className="material-symbols-outlined text-[18px]">
-                    expand_more
-                  </span>
-                </button>
-
-                {specialRequestsOpen && (
-                  <div className="pt-3 flex flex-col gap-2">
-                    <textarea
-                      value={specialNotes}
-                      onChange={(e) => setSpecialNotes(e.target.value)}
-                      placeholder="Enter your special requests"
-                      rows={3}
-                      className="w-full bg-surface-sand/50 text-on-surface text-xs rounded-xl p-3 outline-none focus:ring-2 focus:ring-primary"
-                    />
-
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        "Vegetarian food",
-                        "Quiet room",
-                        "Late arrival",
-                        "Ground floor",
-                      ].map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => addTag(tag)}
-                          className="text-[11px] bg-surface-sand px-3 py-1.5 rounded-lg"
-                        >
-                          + {tag}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
-
-          {/* WhatsApp preference */}
-          <label className="flex items-center justify-between bg-surface-card p-4 rounded-xl border border-border-muted/50">
-            <div>
-              <p className="text-xs font-semibold text-on-surface">
-                WhatsApp coordination
-              </p>
-              <p className="text-[11px] text-text-secondary">
-                Receive booking-related updates
-              </p>
-            </div>
-
-            <input
-              type="checkbox"
-              checked={whatsappCoord}
-              onChange={() => setWhatsappCoord(!whatsappCoord)}
-              className="accent-primary w-4 h-4"
-            />
-          </label>
 
           {/* Booking action */}
           <div className="flex flex-col gap-3">
@@ -643,8 +577,8 @@ function CheckoutForm({ profile }) {
         </div>
 
         {/* Right column: reservation summary */}
-        <div className="w-full md:w-80 lg:w-96 shrink-0">
-          <div className="bg-surface-card rounded-2xl p-5 shadow-sm border border-border-muted/50 flex flex-col gap-4">
+        <div className="w-full md:w-80 lg:w-[22rem] shrink-0 md:sticky md:top-6">
+          <div className="bg-surface-card rounded-2xl p-5 md:p-6 shadow-sm border border-border-muted/50 flex flex-col gap-4">
             {/* Hotel information */}
             <div className="flex gap-3 items-start">
               <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-surface-sand">
@@ -711,9 +645,18 @@ function CheckoutForm({ profile }) {
                   <div className="flex justify-between items-center text-xs text-text-secondary">
                     <span>Supplier rate (indicative)</span>
                     <span className="font-medium text-on-surface">
-                      {formatPrice(amount)}
+                      {formatPrice(displayedSupplierAmount, displayedSupplierCurrency)}
                     </span>
                   </div>
+
+                  {displayedHotelTax && (
+                    <div className="flex justify-between items-start gap-4 text-xs text-text-secondary">
+                      <span>{verifiedHotelTax ? "Taxes payable at property" : "Estimated property taxes"}</span>
+                      <span className="font-medium text-on-surface text-right">
+                        {formatPrice(Number(displayedHotelTax.amount), displayedHotelTax.currency || displayedSupplierCurrency)}
+                      </span>
+                    </div>
+                  )}
 
                   <p className="text-[11px] text-text-secondary">
                     This is the supplier rate passed from the selected offer.
@@ -733,7 +676,7 @@ function CheckoutForm({ profile }) {
                     Indicative amount
                   </span>
                   <span className="font-serif text-xl font-bold text-primary">
-                    {validPrice ? formatPrice(amount) : "—"}
+                    {validPrice ? formatPrice(displayedSupplierAmount, displayedSupplierCurrency) : "—"}
                   </span>
                 </div>
 

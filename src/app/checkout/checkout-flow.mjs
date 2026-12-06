@@ -1,5 +1,38 @@
 const UNKNOWN_PAYMENT_PREFIX = "staylane:payment-status-unknown:";
 
+// Preserve the selected live offer and search context for checkout display.
+// These URL values are informational; payment amounts still come from the server.
+export function buildCheckoutQuery(searchContext, selection) {
+  const query = new URLSearchParams(searchContext);
+  for (const key of ["hotelId", "offerToken", "room", "price", "currency", "taxesAtHotel", "taxesCurrency"]) {
+    query.delete(key);
+  }
+  const values = {
+    hotelId: selection?.hotelId,
+    offerToken: selection?.offerToken,
+    checkIn: selection?.checkIn,
+    checkOut: selection?.checkOut,
+    adults: selection?.adults,
+    rooms: selection?.rooms,
+    nationality: selection?.nationality,
+    room: selection?.room,
+    price: selection?.price?.amount,
+    currency: selection?.price?.currency,
+  };
+
+  for (const [key, value] of Object.entries(values)) {
+    if (value != null && value !== "") query.set(key, String(value));
+  }
+
+  const propertyTax = selection?.taxesPayableAtHotel;
+  if (propertyTax?.amount != null && Number.isFinite(Number(propertyTax.amount)) && Number(propertyTax.amount) >= 0) {
+    query.set("taxesAtHotel", String(propertyTax.amount));
+    if (propertyTax.currency) query.set("taxesCurrency", String(propertyTax.currency));
+  }
+
+  return query;
+}
+
 export function normalizeIndianPhone(value) {
   if (typeof value !== "string") {
     throw new Error("Enter a valid 10-digit Indian mobile number.");
