@@ -56,6 +56,7 @@ export default function CustomerDashboardPage() {
   const [retryCount, setRetryCount] = useState(0);
   const [removingId, setRemovingId] = useState(null);
   const [wishlistMessage, setWishlistMessage] = useState("");
+  const [showAllBookings, setShowAllBookings] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -158,7 +159,11 @@ export default function CustomerDashboardPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary">Your trips</p>
               <h2 id="dashboard-bookings-heading" className="mt-1 font-serif text-2xl font-semibold text-on-surface">Recent bookings</h2>
             </div>
-            <Link href="/profile#bookings" className="text-sm font-semibold text-primary hover:underline">View all</Link>
+            {dashboard.bookings.length > 5 && (
+              <button type="button" onClick={() => setShowAllBookings((value) => !value)} className="text-sm font-semibold text-primary hover:underline">
+                {showAllBookings ? "Show fewer" : `View all (${dashboard.bookings.length})`}
+              </button>
+            )}
           </div>
 
           {dashboard.bookings.length === 0 ? (
@@ -169,7 +174,7 @@ export default function CustomerDashboardPage() {
             </div>
           ) : (
             <div className="mt-4 space-y-3">
-              {dashboard.bookings.slice(0, 5).map((booking) => (
+              {(showAllBookings ? dashboard.bookings : dashboard.bookings.slice(0, 5)).map((booking) => (
                 <article key={booking.id} className="rounded-2xl border border-border-muted bg-surface-card p-5 shadow-sm">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -219,7 +224,7 @@ export default function CustomerDashboardPage() {
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary">Saved for later</p>
                 <h2 id="dashboard-wishlist-heading" className="mt-1 font-serif text-xl font-semibold text-on-surface">Saved stays</h2>
               </div>
-              <Link href="/saved" className="text-sm font-semibold text-primary hover:underline">View all</Link>
+              <Link href="/wishlist" className="text-sm font-semibold text-primary hover:underline">View all</Link>
             </div>
 
             {wishlistMessage && <p role="status" className="mt-3 text-sm text-secondary">{wishlistMessage}</p>}

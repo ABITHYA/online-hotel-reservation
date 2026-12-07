@@ -59,3 +59,10 @@ test("expired recovery sessions produce a safe renewal message", () => {
   assert.match(getPasswordUpdateErrorMessage({ status: 401 }), /invalid or has expired/i);
   assert.match(getPasswordUpdateErrorMessage({ code: "weak_password" }), /couldn't update your password/i);
 });
+
+test("the older /reset-password page is a recovery destination with its own retry page", () => {
+  assert.equal(resolveConfirmDestination(null, "/reset-password", true), "/reset-password");
+  assert.equal(getConfirmFailureDestination(null, "/reset-password"), "/forgot-password");
+  assert.equal(getConfirmFailureDestination("recovery", "/reset-password"), "/forgot-password");
+  assert.equal(resolveConfirmDestination("recovery", "/reset-password"), "/auth/reset-password");
+});

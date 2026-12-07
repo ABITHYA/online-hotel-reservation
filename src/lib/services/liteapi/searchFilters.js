@@ -1,5 +1,7 @@
 // Pure functions: they never modify the cached search results.
 
+import { priceWithServiceFee } from "../../pricing/service-fee.mjs";
+
 const REFUNDABLE_TAG = "RFN"; // assumed: RFN = refundable, NRFN = non-refundable (checked by test)
 
 const byPrice = (a, b) => a.cheapestOffer.supplierTotal.amount - b.cheapestOffer.supplierTotal.amount;
@@ -36,7 +38,8 @@ export function applyFilters(hotels, filters, sort) {
 
     // Offer-level filters: keep the hotel if at least one offer matches
     const matching = hotel.offers.filter((offer) => {
-      const price = offer.supplierTotal.amount;
+      // Budget filters compare what the guest pays, service fee included
+      const price = priceWithServiceFee(offer.supplierTotal.amount)?.total ?? offer.supplierTotal.amount;
       if (filters.minPrice !== undefined && price < filters.minPrice) return false;
       if (filters.maxPrice !== undefined && price > filters.maxPrice) return false;
       if (filters.refundableOnly && offer.refundableTag !== REFUNDABLE_TAG) return false;

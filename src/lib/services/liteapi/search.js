@@ -5,6 +5,10 @@ import { liteapiRequest } from "./client";
 // Fixed on the server: Razorpay charges in INR, and the client must never choose prices
 export const SEARCH_CURRENCY = "INR";
 
+// Hotels returned by a whole-country ("all stays") search. LiteAPI answers
+// 100 hotels in about 5 seconds; larger lists get noticeably slower.
+const COUNTRY_SEARCH_LIMIT = 100;
+
 // Availability and rates change quickly. Share concurrent identical requests,
 // but never retain a completed quote as if it were still live.
 const inFlight = new Map();
@@ -129,7 +133,9 @@ async function fetchSearchHotels(search) {
   const body = {
     ...(Array.isArray(search.hotelIds) && search.hotelIds.length
       ? { hotelIds: search.hotelIds, includeHotelData: true }
-      : { placeId: search.placeId }),
+      : search.countryCode
+        ? { countryCode: search.countryCode, limit: COUNTRY_SEARCH_LIMIT }
+        : { placeId: search.placeId }),
     checkin: search.checkIn,
     checkout: search.checkOut,
     currency: SEARCH_CURRENCY,

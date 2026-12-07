@@ -2,9 +2,10 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Footer from "@/components/layout/Footer";
 import { useUser } from "@/context/UserContext";
+import { customerPrice, SERVICE_FEE_PERCENT } from "@/lib/pricing/service-fee.mjs";
 import { buildBookingPayload, canStartPaymentAttempt, clearUnknownPaymentOutcome, getCheckoutResultState, hasUnknownPaymentOutcome, markUnknownPaymentOutcome, readApiResult } from "@/app/checkout/checkout-flow.mjs";
 
 function getPaymentOutcomeStorage() {
@@ -37,19 +38,62 @@ function loadRazorpayCheckout() {
   });
 }
 
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+
+// Bring a missing field into view and put the cursor in it.
+function focusField(id) {
+  const field = typeof document === "undefined" ? null : document.getElementById(id);
+  if (!field) return;
+  field.scrollIntoView({ behavior: "smooth", block: "center" });
+  field.focus({ preventScroll: true });
+}
+
+function parseStayRooms(value) {
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const valid = parsed.every((room) =>
+      Number.isInteger(room?.adults) && room.adults > 0 && Array.isArray(room.children)
+    );
+    return valid ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function plural(count, singular, pluralForm = `${singular}s`) {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
 function CheckoutForm({ profile }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   // Booking information received from the hotel details page
   const hotelId = searchParams.get("hotelId");
   const offerToken = searchParams.get("offerToken");
   const checkIn = searchParams.get("checkIn");
   const checkOut = searchParams.get("checkOut");
-  const adults = searchParams.get("adults") || "1";
-  const rooms = searchParams.get("rooms") || "1";
-  const roomName = searchParams.get("room") || "Selected Room";
-  const price = searchParams.get("price");
+  // The hotel page sends rooms as JSON ([{ adults, children }]), the room as
+  // roomName, the displayed total (service fee included) as estimate and the
+  // room's own price (taxes included, before the fee) as roomPrice.
+  const stayRooms = parseStayRooms(searchParams.get("rooms"));
+  const rooms = stayRooms ? stayRooms.length : Number(searchParams.get("rooms")) || 1;
+  const adults = stayRooms
+    ? stayRooms.reduce((sum, room) => sum + room.adults, 0)
+    : Number(searchParams.get("adults")) || 1;
+  const children = stayRooms
+    ? stayRooms.reduce((sum, room) => sum + room.children.length, 0)
+    : 0;
+  const roomName = searchParams.get("roomName") || searchParams.get("room") || "Selected Room";
+  const price = searchParams.get("estimate") ?? searchParams.get("price");
+  // The hotel page passes its own search so "back" keeps the dates and guests.
+  const stayQuery = searchParams.get("stayQuery") || "";
+  const backToHotel = hotelId
+    ? `/hotels/${encodeURIComponent(hotelId)}${stayQuery ? `?${stayQuery.replace(/^\?/, "")}` : ""}`
+    : "/";
   const currency = searchParams.get("currency") || "INR";
+  const roomPriceParam = searchParams.get("roomPrice");
 
   const [hotel, setHotel] = useState(null);
   const [hotelLoading, setHotelLoading] = useState(true);
@@ -57,6 +101,10 @@ function CheckoutForm({ profile }) {
   const [prebooking, setPrebooking] = useState(false);
   const [prebookResult, setPrebookResult] = useState(null);
   const [prebookError, setPrebookError] = useState("");
+  const [changedOffer, setChangedOffer] = useState(null);
+  const [missingFields, setMissingFields] = useState([]);
+  const clearMissing = (id) => setMissingFields((current) => current.filter((item) => item !== id));
+  const invalidRing = (id) => (missingFields.includes(id) ? " ring-2 ring-red-500" : "");
   const [flowState, setFlowState] = useState("idle");
   const [flowError, setFlowError] = useState("");
   const [roomGuests, setRoomGuests] = useState([]);
@@ -88,7 +136,7 @@ function CheckoutForm({ profile }) {
         const result = await response.json();
 
         if (!response.ok) {
-          throw new Error(result.message || "Unable to load hotel details.");
+          throw new Error(result.error?.message || result.message || "Unable to load hotel details.");
         }
 
         const data = result.data ?? result;
@@ -123,14 +171,17 @@ function CheckoutForm({ profile }) {
   const amount = Number(price);
   const validPrice = price !== null && Number.isFinite(amount) && amount >= 0;
 
-  const formatPrice = (value) =>
-    new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
-  const checkoutAmount = bookingResult ? Number(bookingResult.amount) : amount;
-  const checkoutCurrency = bookingResult?.currency || currency;
+  // Price breakdown: the hotel's confirmed price once the room is held,
+  // otherwise the price of the rate chosen on the hotel page.
+  const quote = customerPrice(prebookResult?.price?.supplierTotal)
+    ?? (roomPriceParam !== null ? customerPrice({ amount: Number(roomPriceParam), currency }) : null);
+  // The booking's amount is what Razorpay charges, so it wins once it exists.
+  const totalAmount = bookingResult ? Number(bookingResult.amount) : quote ? quote.amount : validPrice ? amount : null;
+  const totalCurrency = bookingResult?.currency || quote?.currency || currency;
+  const formatMoney = (value, code = totalCurrency) =>
+    Number.isFinite(value)
+      ? new Intl.NumberFormat("en-IN", { style: "currency", currency: code, maximumFractionDigits: 2 }).format(value)
+      : "—";
 
   const formatDate = (date) => {
     if (!date) return "Not provided";
@@ -162,8 +213,16 @@ function CheckoutForm({ profile }) {
       return;
     }
 
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !phone.trim()) {
-      setPrebookError("Please complete all guest details.");
+    const missingHolder = [
+      !firstName.trim() && "holder-firstName",
+      !lastName.trim() && "holder-lastName",
+      !EMAIL_RE.test(email.trim()) && "holder-email",
+      !phone.trim() && "holder-phone",
+    ].filter(Boolean);
+    if (missingHolder.length) {
+      setMissingFields(missingHolder);
+      setPrebookError("Please complete the highlighted guest details.");
+      focusField(missingHolder[0]);
       return;
     }
 
@@ -172,6 +231,28 @@ function CheckoutForm({ profile }) {
       setPrebookError("");
       setPrebookResult(null);
 
+      // Prebook only accepts a revalidated token, so recheck the offer with the
+      // supplier first. A changed price needs the guest's explicit acceptance.
+      let holdToken = changedOffer?.offerToken;
+      const acceptChange = Boolean(holdToken);
+      if (!holdToken) {
+        const validateResponse = await fetch("/api/offers/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ offerToken }),
+        });
+        const validation = readApiResult(validateResponse, await validateResponse.json(), "We could not recheck this room. Please select it again.");
+        if (validation.status === "unavailable" || !validation.offer?.offerToken) {
+          throw new Error("This room is no longer available at the selected rate. Go back to the hotel and choose another room.");
+        }
+        if (validation.requiresConfirmation) {
+          setChangedOffer(validation.offer);
+          setPrebookError("The price or terms for this room changed since you selected it. Press Check availability again to accept the updated offer, or go back and choose another room.");
+          return;
+        }
+        holdToken = validation.offer.offerToken;
+      }
+
       const response = await fetch("/api/bookings/prebook", {
         method: "POST",
         headers: {
@@ -179,7 +260,7 @@ function CheckoutForm({ profile }) {
         },
         // The server accepts the signed offer token only.
         // It obtains the authoritative price from the verified token.
-        body: JSON.stringify({ offerToken }),
+        body: JSON.stringify({ offerToken: holdToken, acceptChange }),
       });
 
       const data = readApiResult(response, await response.json(), "Unable to hold this reservation.");
@@ -187,7 +268,11 @@ function CheckoutForm({ profile }) {
         throw new Error("The booking service returned no reservation details.");
       }
       setPrebookResult(data.prebook);
-      setRoomGuests(data.prebook.rooms.map(() => ({ firstName: "", lastName: "", email: "" })));
+      setChangedOffer(null);
+      // Room 1's guest defaults to the person booking; other rooms start empty.
+      setRoomGuests(data.prebook.rooms.map((_, index) => (index === 0
+        ? { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() }
+        : { firstName: "", lastName: "", email: "" })));
       setFlowError("");
       paymentOutcomeUnknown.current = hasUnknownPaymentOutcome(data.prebook.id, getPaymentOutcomeStorage());
       flowLock.current = paymentOutcomeUnknown.current;
@@ -198,6 +283,7 @@ function CheckoutForm({ profile }) {
         setFlowState("idle");
       }
     } catch (error) {
+      setChangedOffer(null);
       setPrebookError(
         error.message ||
         "Pre-booking failed. Please sign in and try again."
@@ -208,6 +294,7 @@ function CheckoutForm({ profile }) {
   };
 
   const updateRoomGuest = (index, field, value) => {
+    clearMissing(`room-${index}-${field}`);
     setRoomGuests((current) => current.map((guest, guestIndex) => guestIndex === index ? { ...guest, [field]: value } : guest));
   };
 
@@ -222,6 +309,20 @@ function CheckoutForm({ profile }) {
       return;
     }
     if (!canStartPaymentAttempt(flowState, flowLock.current, unresolved)) return;
+    // Every room needs a primary guest; send the user to the first gap.
+    const missingGuests = prebookResult.rooms.flatMap((_, index) => {
+      const guest = roomGuests[index] || {};
+      return [
+        !guest.firstName?.trim() && `room-${index}-firstName`,
+        !guest.lastName?.trim() && `room-${index}-lastName`,
+        !EMAIL_RE.test(guest.email?.trim() || "") && `room-${index}-email`,
+      ].filter(Boolean);
+    });
+    if (missingGuests.length) {
+      setMissingFields(missingGuests);
+      focusField(missingGuests[0]);
+      return;
+    }
     flowLock.current = true;
     verificationStarted.current = false;
     setFlowError("");
@@ -229,6 +330,14 @@ function CheckoutForm({ profile }) {
     try {
       const payload = buildBookingPayload({ firstName, lastName, email, phone }, roomGuests, prebookResult.rooms);
 
+      // A hold whose terms changed at the supplier must be accepted before it
+      // can be booked; pressing this button is the guest's acceptance.
+      if (prebookResult.requiresConfirmation) {
+        setFlowState("creating_booking");
+        const confirmResponse = await fetch(`/api/bookings/prebook/${encodeURIComponent(prebookResult.id)}/confirm`, { method: "POST" });
+        const confirmed = readApiResult(confirmResponse, await confirmResponse.json(), "Could not accept the updated booking terms.");
+        if (confirmed.prebook) setPrebookResult(confirmed.prebook);
+      }
       setFlowState("creating_booking");
       const bookingResponse = await fetch(`/api/bookings/prebook/${encodeURIComponent(prebookResult.id)}/booking`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
@@ -288,7 +397,16 @@ function CheckoutForm({ profile }) {
             clearUnknownPaymentOutcome(prebookResult.id, getPaymentOutcomeStorage());
             paymentOutcomeUnknown.current = false;
             setPaymentResult(verifiedPayment);
-            setFlowState(getCheckoutResultState(verifiedPayment));
+            const resultState = getCheckoutResultState(verifiedPayment);
+            setFlowState(resultState);
+            // Payment is verified: show the confirmation page. replace() keeps
+            // Back from returning to the payment step.
+            if (["booking_confirmed", "supplier_pending", "needs_review"].includes(resultState)) {
+              const confirmation = new URLSearchParams({ reference: booking.reference });
+              const code = verifiedPayment.supplierBooking?.confirmation?.hotelConfirmationCode;
+              if (code) confirmation.set("code", code);
+              router.replace(`/booking-confirmation?${confirmation.toString()}`);
+            }
             if (verifiedPayment.verified !== true) setFlowError("The payment was not verified. You can try again.");
           } catch (error) {
             paymentOutcomeUnknown.current = true;
@@ -335,8 +453,8 @@ function CheckoutForm({ profile }) {
         <p className="text-sm text-text-secondary text-center">
           {hotelError || (!hotelId ? "Hotel information is missing. Please select a hotel again." : "Hotel details are unavailable.")}
         </p>
-        <Link href="/hotels" className="text-primary font-semibold">
-          Back to hotels
+        <Link href={backToHotel} className="text-primary font-semibold">
+          Back to the hotel
         </Link>
       </div>
     );
@@ -354,7 +472,7 @@ function CheckoutForm({ profile }) {
       <div className="max-w-4xl mx-auto w-full px-4 md:px-8 pt-4 pb-2 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Link
-            href={`/hotels/${encodeURIComponent(hotelId)}`}
+            href={backToHotel}
             className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-surface-sand transition-colors text-text-secondary"
           >
             <span className="material-symbols-outlined text-[20px]">
@@ -396,22 +514,6 @@ function CheckoutForm({ profile }) {
             </div>
           </div>
 
-          {prebookResult && Array.isArray(prebookResult.rooms) && (
-            <div className="bg-surface-card rounded-2xl p-5 md:p-6 shadow-sm border border-border-muted/50 flex flex-col gap-4">
-              <h3 className="font-serif text-lg font-semibold text-on-surface">Primary guest for each room</h3>
-              {prebookResult.rooms.map((room, index) => (
-                <div key={`${room.name || "room"}-${index}`} className="rounded-xl bg-surface-sand/40 p-3 flex flex-col gap-2">
-                  <p className="text-xs font-semibold text-on-surface">Room {index + 1}{room.name ? ` · ${room.name}` : ""}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input aria-label={`Room ${index + 1} guest first name`} value={roomGuests[index]?.firstName ?? ""} onChange={(e) => updateRoomGuest(index, "firstName", e.target.value)} placeholder="First name" className="w-full bg-surface-card text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary" disabled={Boolean(bookingResult) || (flowState !== "idle" && flowState !== "payment_failed")} />
-                    <input aria-label={`Room ${index + 1} guest last name`} value={roomGuests[index]?.lastName ?? ""} onChange={(e) => updateRoomGuest(index, "lastName", e.target.value)} placeholder="Last name" className="w-full bg-surface-card text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary" disabled={Boolean(bookingResult) || (flowState !== "idle" && flowState !== "payment_failed")} />
-                  </div>
-                  <input aria-label={`Room ${index + 1} guest email`} type="email" value={roomGuests[index]?.email ?? ""} onChange={(e) => updateRoomGuest(index, "email", e.target.value)} placeholder="Email address" className="w-full bg-surface-card text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary" disabled={Boolean(bookingResult) || (flowState !== "idle" && flowState !== "payment_failed")} />
-                </div>
-              ))}
-            </div>
-          )}
-
           {/* Guest details */}
           <div className="bg-surface-card rounded-2xl p-5 md:p-6 shadow-sm border border-border-muted/50 flex flex-col gap-4">
             <div className="flex items-center justify-between">
@@ -439,11 +541,13 @@ function CheckoutForm({ profile }) {
                     First name
                   </label>
                   <input
+                    id="holder-firstName"
                     type="text"
                     value={firstName}
                     disabled={Boolean(bookingResult)}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary"
+                    aria-invalid={missingFields.includes("holder-firstName")}
+                    onChange={(e) => { setFirstName(e.target.value); clearMissing("holder-firstName"); }}
+                    className={`w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary${invalidRing("holder-firstName")}`}
                     required
                   />
                 </div>
@@ -453,11 +557,13 @@ function CheckoutForm({ profile }) {
                     Last name
                   </label>
                   <input
+                    id="holder-lastName"
                     type="text"
                     value={lastName}
                     disabled={Boolean(bookingResult)}
-                    onChange={(e) => setLastName(e.target.value)}
-                    className="w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary"
+                    aria-invalid={missingFields.includes("holder-lastName")}
+                    onChange={(e) => { setLastName(e.target.value); clearMissing("holder-lastName"); }}
+                    className={`w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary${invalidRing("holder-lastName")}`}
                     required
                   />
                 </div>
@@ -468,11 +574,13 @@ function CheckoutForm({ profile }) {
                   Email address
                 </label>
                 <input
+                  id="holder-email"
                   type="email"
                   value={email}
                   disabled={Boolean(bookingResult)}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary"
+                  aria-invalid={missingFields.includes("holder-email")}
+                  onChange={(e) => { setEmail(e.target.value); clearMissing("holder-email"); }}
+                  className={`w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary${invalidRing("holder-email")}`}
                   required
                 />
               </div>
@@ -486,11 +594,13 @@ function CheckoutForm({ profile }) {
                     +91
                   </span>
                   <input
+                    id="holder-phone"
                     type="tel"
                     value={phone}
                     disabled={Boolean(bookingResult)}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary"
+                    aria-invalid={missingFields.includes("holder-phone")}
+                    onChange={(e) => { setPhone(e.target.value); clearMissing("holder-phone"); }}
+                    className={`w-full bg-surface-sand/50 text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary${invalidRing("holder-phone")}`}
                     required
                   />
                 </div>
@@ -565,6 +675,33 @@ function CheckoutForm({ profile }) {
             />
           </label>
 
+          {/* Primary guest per room: kept next to the payment button */}
+          {prebookResult && Array.isArray(prebookResult.rooms) && (
+            <div id="room-guests" className="bg-surface-card rounded-2xl p-5 md:p-6 shadow-sm border border-border-muted/50 flex flex-col gap-4 scroll-mt-24">
+              <div>
+                <h3 className="font-serif text-lg font-semibold text-on-surface">Primary guest for each room</h3>
+                <p className="mt-1 text-xs text-text-secondary">The hotel will expect this person at check-in.</p>
+              </div>
+              {prebookResult.rooms.map((room, index) => {
+                const locked = Boolean(bookingResult) || (flowState !== "idle" && flowState !== "payment_failed");
+                const inputClass = "w-full bg-surface-card text-on-surface text-sm rounded-xl py-2.5 px-3 outline-none focus:ring-2 focus:ring-primary";
+                return (
+                  <div key={`${room.name || "room"}-${index}`} className="rounded-xl bg-surface-sand/40 p-3 flex flex-col gap-2">
+                    <p className="text-xs font-semibold text-on-surface">Room {index + 1}{room.name ? ` · ${room.name}` : ""}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input id={`room-${index}-firstName`} aria-label={`Room ${index + 1} guest first name`} aria-invalid={missingFields.includes(`room-${index}-firstName`)} value={roomGuests[index]?.firstName ?? ""} onChange={(e) => updateRoomGuest(index, "firstName", e.target.value)} placeholder="First name" className={`${inputClass}${invalidRing(`room-${index}-firstName`)}`} disabled={locked} />
+                      <input id={`room-${index}-lastName`} aria-label={`Room ${index + 1} guest last name`} aria-invalid={missingFields.includes(`room-${index}-lastName`)} value={roomGuests[index]?.lastName ?? ""} onChange={(e) => updateRoomGuest(index, "lastName", e.target.value)} placeholder="Last name" className={`${inputClass}${invalidRing(`room-${index}-lastName`)}`} disabled={locked} />
+                    </div>
+                    <input id={`room-${index}-email`} aria-label={`Room ${index + 1} guest email`} aria-invalid={missingFields.includes(`room-${index}-email`)} type="email" value={roomGuests[index]?.email ?? ""} onChange={(e) => updateRoomGuest(index, "email", e.target.value)} placeholder="Email address" className={`${inputClass}${invalidRing(`room-${index}-email`)}`} disabled={locked} />
+                  </div>
+                );
+              })}
+              {missingFields.some((id) => id.startsWith("room-")) && (
+                <p role="alert" className="text-xs text-red-600">Enter a first name, last name and valid email for the highlighted guest before paying.</p>
+              )}
+            </div>
+          )}
+
           {/* Booking action */}
           <div className="flex flex-col gap-3">
             <button
@@ -578,6 +715,7 @@ function CheckoutForm({ profile }) {
                 : flowState === "creating_booking" ? "Creating booking..."
                 : flowState === "creating_payment_order" ? "Preparing secure payment..."
                 : flowState === "payment_status_unknown" ? "Payment status pending"
+                : prebookResult?.requiresConfirmation ? "Accept new terms and continue to payment"
                 : prebookResult ? "Continue to secure payment"
                 : "Check availability"}
             </button>
@@ -688,7 +826,9 @@ function CheckoutForm({ profile }) {
                   group
                 </span>
                 <span>
-                  {adults} adults · {rooms} room(s) · {nights} night(s)
+                  {plural(adults, "adult")}
+                  {children > 0 ? ` · ${plural(children, "child", "children")}` : ""}
+                  {" · "}{plural(rooms, "room")} · {plural(nights, "night")}
                 </span>
               </div>
             </div>
@@ -699,47 +839,44 @@ function CheckoutForm({ profile }) {
                 Price summary
               </h3>
 
-              {bookingResult ? (
-                <div className="flex justify-between items-center text-xs text-text-secondary">
-                  <span>Verified payable amount</span>
-                  <span className="font-medium text-on-surface">
-                    {Number.isFinite(checkoutAmount) ? new Intl.NumberFormat("en-IN", { style: "currency", currency: checkoutCurrency, maximumFractionDigits: 2 }).format(checkoutAmount) : "Amount unavailable"}
-                  </span>
-                </div>
-              ) : validPrice ? (
+              {quote ? (
                 <>
                   <div className="flex justify-between items-center text-xs text-text-secondary">
-                    <span>Supplier rate (indicative)</span>
+                    <span>
+                      Room price · {plural(nights, "night")}
+                      <span className="block text-[11px]">Taxes included</span>
+                    </span>
                     <span className="font-medium text-on-surface">
-                      {formatPrice(amount)}
+                      {formatMoney(quote.roomPrice, quote.currency)}
                     </span>
                   </div>
-
-                  <p className="text-[11px] text-text-secondary">
-                    This is the supplier rate passed from the selected offer.
-                    The final payable amount must be confirmed by the booking
-                    service.
-                  </p>
+                  <div className="flex justify-between items-center text-xs text-text-secondary">
+                    <span>Service fee ({quote.percent}%)</span>
+                    <span className="font-medium text-on-surface">
+                      {formatMoney(quote.serviceFee, quote.currency)}
+                    </span>
+                  </div>
                 </>
-              ) : (
+              ) : totalAmount === null ? (
                 <p className="text-xs text-red-600">
                   Price information is missing. Please select a room again.
                 </p>
-              )}
+              ) : null}
 
               <div className="mt-2 pt-3 bg-surface-sand/60 -mx-5 -mb-5 p-5 rounded-b-2xl">
                 <div className="flex justify-between items-baseline">
                   <span className="text-sm font-semibold text-on-surface">
-                    Indicative amount
+                    Total to pay
                   </span>
                   <span className="font-serif text-xl font-bold text-primary">
-                    {validPrice ? formatPrice(amount) : "—"}
+                    {formatMoney(totalAmount)}
                   </span>
                 </div>
 
                 <p className="text-[11px] text-text-secondary mt-2">
-                  Final taxes and charges will be shown after rate
-                  verification.
+                  {prebookResult
+                    ? "Price confirmed with the hotel. This is the full amount you will be charged."
+                    : `Includes taxes and our ${SERVICE_FEE_PERCENT}% service fee. The price is confirmed with the hotel before you pay.`}
                 </p>
               </div>
             </div>
@@ -753,8 +890,10 @@ function CheckoutForm({ profile }) {
 }
 
 function CheckoutContent() {
-  const { profile, authStatus } = useUser();
-  const profileKey = [authStatus, profile?.id, profile?.full_name, profile?.email, profile?.phone].join(":");
+  const { profile } = useUser();
+  // Re-prefill guest details when the signed-in account changes. These are the
+  // fields UserContext provides.
+  const profileKey = [profile?.email, profile?.fullName, profile?.phone].join(":");
 
   return <CheckoutForm key={profileKey} profile={profile} />;
 }

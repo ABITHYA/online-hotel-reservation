@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useUser } from "@/context/UserContext";
 
 export default function SignupPage() {
   const router = useRouter();
+  const { reloadProfile } = useUser();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,6 +42,7 @@ export default function SignupPage() {
 
       if (result.data.signedIn) {
         setMessage("Your account was created. Redirecting to your dashboard...");
+        await reloadProfile();
         router.push("/dashboard");
         router.refresh();
       } else {

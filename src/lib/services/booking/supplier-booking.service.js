@@ -16,6 +16,7 @@ import {
   getValidatedPrebookPrice,
   LITEAPI_SUPPLIER_PAYMENT_METHOD,
 } from "@/lib/services/booking/payment-architecture.mjs";
+import { expectedChargeForBasis } from "@/lib/pricing/service-fee.mjs";
 
 const cleanText = (value, max) =>
   typeof value === "string" && value.trim() && value.trim().length <= max
@@ -156,10 +157,14 @@ export async function createSupplierBooking({ user, bookingId }) {
   }
 
   const validatedPrice = getValidatedPrebookPrice(prebook);
+  // The paid amount is the supplier price plus the service fee the booking
+  // was priced with (none for bookings created before the fee existed).
+  const expectedCharge = validatedPrice ? expectedChargeForBasis(validatedPrice.amount, booking.price_basis) : null;
   if (
     !validatedPrice ||
+    expectedCharge === null ||
     validatedPrice.currency !== String(booking.currency ?? "").trim().toUpperCase() ||
-    Math.round(validatedPrice.amount * 100) !== Math.round(Number(booking.amount) * 100) ||
+    Math.round(expectedCharge * 100) !== Math.round(Number(booking.amount) * 100) ||
     validatedPrice.currency !== String(prebook.currency ?? "").trim().toUpperCase() ||
     Math.round(validatedPrice.amount * 100) !== Math.round(Number(prebook.supplier_total) * 100) ||
     !prebook.supplier_prebook_id

@@ -3,6 +3,25 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+// Every heart on a results page needs the same list; share one request per
+// page load instead of sending one per hotel card.
+let savedIdsRequest = null;
+let savedIdsRequestedAt = 0;
+
+function loadSavedHotelIds() {
+  if (savedIdsRequest && Date.now() - savedIdsRequestedAt < 5000) return savedIdsRequest;
+  savedIdsRequestedAt = Date.now();
+  savedIdsRequest = fetch("/api/wishlists", { credentials: "same-origin", cache: "no-store" })
+    .then(async (response) => {
+      const payload = await response.json().catch(() => null);
+      if (response.status === 401) return { signedOut: true };
+      if (!response.ok || payload?.success !== true) throw new Error(payload?.error?.message || "Saved stays are unavailable.");
+      return { ids: (payload.data?.wishlists || []).map((item) => item.supplierHotelId) };
+    });
+  savedIdsRequest.catch(() => { savedIdsRequest = null; });
+  return savedIdsRequest;
+}
+
 export default function WishlistButton({ hotelId, className = "" }) {
   const router = useRouter();
   const [saved, setSaved] = useState(false);
@@ -11,22 +30,16 @@ export default function WishlistButton({ hotelId, className = "" }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/wishlists", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const payload = await response.json().catch(() => null);
-        if (response.status === 401) return { signedOut: true };
-        if (!response.ok || payload?.success !== true) throw new Error(payload?.error?.message || "Saved stays are unavailable.");
-        return { ids: (payload.data?.wishlists || []).map((item) => item.supplierHotelId) };
-      })
+    let active = true;
+    loadSavedHotelIds()
       .then((result) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         if (result.signedOut) { setKnown(true); return; }
         setSaved(result.ids.includes(hotelId));
         setKnown(true);
       })
-      .catch((cause) => { if (!controller.signal.aborted) { setError(cause.message); setKnown(true); } });
-    return () => controller.abort();
+      .catch((cause) => { if (active) { setError(cause.message); setKnown(true); } });
+    return () => { active = false; };
   }, [hotelId]);
 
   async function toggle(event) {
@@ -43,9 +56,14 @@ export default function WishlistButton({ hotelId, className = "" }) {
         body: JSON.stringify({ supplierHotelId: hotelId }),
       });
       const payload = await response.json().catch(() => null);
-      if (response.status === 401) { router.push("/login?next=%2Fwishlist"); return; }
+      if (response.status === 401) {
+        // Come back to this page after signing in
+        router.push(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        return;
+      }
       if (!response.ok || payload?.success !== true) throw new Error(payload?.error?.message || "Could not update your saved stays.");
       setSaved(!saved);
+      savedIdsRequest = null; // the shared list is now out of date
     } catch (cause) { setError(cause.message || "Could not update your saved stays."); }
     finally { setBusy(false); }
   }

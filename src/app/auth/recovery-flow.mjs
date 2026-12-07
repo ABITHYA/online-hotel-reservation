@@ -1,5 +1,11 @@
 const CONFIRM_TYPES = new Set(["email", "signup", "recovery"]);
 const RECOVERY_DESTINATION = "/auth/reset-password";
+// Both reset pages exist: /auth/reset-password and the older /reset-password.
+// Each pairs with its own forgot-password page for retries.
+const RECOVERY_PAGES = new Map([
+  ["/auth/reset-password", "/auth/forgot-password"],
+  ["/reset-password", "/forgot-password"],
+]);
 export const POST_AUTH_NEXT_COOKIE = "staylane-post-auth-next";
 
 function validDate(value) {
@@ -48,16 +54,15 @@ export function resolvePostAuthDestination(requestedNext) {
 
 export function resolveConfirmDestination(type, requestedNext, hasPkceCode = false) {
   if (type === "recovery") return RECOVERY_DESTINATION;
-  if (hasPkceCode && requestedNext === RECOVERY_DESTINATION) return RECOVERY_DESTINATION;
+  if (hasPkceCode && RECOVERY_PAGES.has(requestedNext)) return requestedNext;
   if (!CONFIRM_TYPES.has(type) && !(hasPkceCode && type == null)) return null;
 
   return resolvePostAuthDestination(requestedNext);
 }
 
 export function getConfirmFailureDestination(type, requestedNext) {
-  return type === "recovery" || requestedNext === RECOVERY_DESTINATION
-    ? "/auth/forgot-password"
-    : "/auth/login?error=confirm_failed";
+  if (RECOVERY_PAGES.has(requestedNext)) return RECOVERY_PAGES.get(requestedNext);
+  return type === "recovery" ? "/auth/forgot-password" : "/auth/login?error=confirm_failed";
 }
 
 export function getPasswordValidationError(password, confirmation) {

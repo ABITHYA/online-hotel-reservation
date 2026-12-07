@@ -51,12 +51,15 @@ export default function HotelsSearchPage() {
         children: [],
       }));
 
-      if (!providedId && !requestedName && !requestedHotelId) {
-        setQuery({ invalid: true });
-        return;
-      }
+      const allStays = !providedId && !requestedName && !requestedHotelId;
       if (checkIn < localDateAfter(0) || checkOut <= checkIn || rooms.some((room) => room.adults < 1 || room.adults > 6)) {
         setQuery({ destination, error: "Choose valid travel dates and at least one adult for every room." });
+        return;
+      }
+
+      // No destination chosen ("Search all stays"): list stays across India
+      if (allStays) {
+        setQuery({ countryCode: "IN", destination: "India", allStays: true, checkIn, checkOut, rooms, nationality: params.get("nationality") || "IN" });
         return;
       }
 
@@ -92,8 +95,10 @@ export default function HotelsSearchPage() {
     return () => controller.abort();
   }, []);
 
-  const body = useMemo(() => query?.placeId || query?.hotelId ? {
+  const body = useMemo(() => query?.placeId || query?.hotelId || query?.countryCode ? {
     ...query,
+    allStays: undefined,
+    destination: undefined,
     ...(query.hotelId ? { hotelIds: [query.hotelId] } : {}),
     page,
     limit: 20,
@@ -135,9 +140,9 @@ export default function HotelsSearchPage() {
     return () => controller.abort();
   }, [body, retry]);
 
-  const staySearch = query?.placeId || query?.hotelId ? {
-    ...(query.hotelId ? { hotelId: query.hotelId, hotelName: query.hotelName } : { placeId: query.placeId }),
-    destination: query.destination,
+  const staySearch = query?.placeId || query?.hotelId || query?.countryCode ? {
+    ...(query.hotelId ? { hotelId: query.hotelId, hotelName: query.hotelName } : query.placeId ? { placeId: query.placeId } : {}),
+    ...(query.allStays ? {} : { destination: query.destination }),
     checkIn: query.checkIn,
     checkOut: query.checkOut,
     adults: String(query.rooms.reduce((n, room) => n + room.adults, 0)),
@@ -148,25 +153,24 @@ export default function HotelsSearchPage() {
   return <div className="flex min-h-[70vh] flex-col">
     <div className="sticky top-16 z-30 border-b border-border-muted bg-surface-base/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between md:px-8">
-        <div><p className="text-xs text-text-secondary">Your search</p><p className="mt-1 text-sm font-semibold text-on-surface">{query?.destination || "Choose your destination"}{query?.checkIn && ` · ${query.checkIn} – ${query.checkOut}`}{query?.rooms && ` · ${query.rooms.reduce((n, room) => n + room.adults, 0)} guests · ${query.rooms.length} room${query.rooms.length === 1 ? "" : "s"}`}</p></div>
+        <div><p className="text-xs text-text-secondary">Your search</p><p className="mt-1 text-sm font-semibold text-on-surface">{query?.allStays ? "All stays in India" : query?.destination || "Choose your destination"}{query?.checkIn && ` · ${query.checkIn} – ${query.checkOut}`}{query?.rooms && ` · ${query.rooms.reduce((n, room) => n + room.adults, 0)} guests · ${query.rooms.length} room${query.rooms.length === 1 ? "" : "s"}`}</p></div>
         {body && <div className="flex items-center gap-2"><button type="button" onClick={() => setFilterOpen((value) => !value)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border-muted bg-white px-4 text-sm font-semibold text-on-surface"><span className="material-symbols-outlined text-[18px]">tune</span>Filters</button><label className="flex min-h-11 items-center gap-2 rounded-full border border-border-muted bg-white px-4 text-sm"><span className="sr-only">Sort stays</span><span className="text-text-secondary">Sort</span><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }} className="max-w-36 bg-transparent font-semibold text-on-surface"><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating_desc">Guest rating</option><option value="stars_desc">Star category</option></select></label></div>}
       </div>
     </div>
 
     <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 md:px-8">
       {filterOpen && body && <section aria-label="Search filters" className="mb-6 grid gap-4 rounded-2xl border border-border-muted bg-white p-5 sm:grid-cols-2 lg:grid-cols-5">
-        <label className="text-xs font-semibold text-text-secondary">Minimum supplier rate<input type="number" min="0" value={minPrice} onChange={(event) => { setMinPrice(event.target.value); setPage(1); }} className="mt-2 h-11 w-full rounded-lg border border-border-muted px-3 text-sm text-on-surface" placeholder="No minimum"/></label>
-        <label className="text-xs font-semibold text-text-secondary">Maximum supplier rate<input type="number" min="0" value={maxPrice} onChange={(event) => { setMaxPrice(event.target.value); setPage(1); }} className="mt-2 h-11 w-full rounded-lg border border-border-muted px-3 text-sm text-on-surface" placeholder="No maximum"/></label>
+        <label className="text-xs font-semibold text-text-secondary">Minimum total price<input type="number" min="0" value={minPrice} onChange={(event) => { setMinPrice(event.target.value); setPage(1); }} className="mt-2 h-11 w-full rounded-lg border border-border-muted px-3 text-sm text-on-surface" placeholder="No minimum"/></label>
+        <label className="text-xs font-semibold text-text-secondary">Maximum total price<input type="number" min="0" value={maxPrice} onChange={(event) => { setMaxPrice(event.target.value); setPage(1); }} className="mt-2 h-11 w-full rounded-lg border border-border-muted px-3 text-sm text-on-surface" placeholder="No maximum"/></label>
         <label className="text-xs font-semibold text-text-secondary">Minimum guest rating<select value={minRating} onChange={(event) => { setMinRating(event.target.value); setPage(1); }} className="mt-2 h-11 w-full rounded-lg border border-border-muted bg-white px-3 text-sm text-on-surface"><option value="">Any rating</option><option value="7">7+</option><option value="8">8+</option><option value="9">9+</option></select></label>
         <label className="text-xs font-semibold text-text-secondary">Minimum star category<select value={minStars} onChange={(event) => { setMinStars(event.target.value); setPage(1); }} className="mt-2 h-11 w-full rounded-lg border border-border-muted bg-white px-3 text-sm text-on-surface"><option value="">Any category</option>{[2,3,4,5].map((n) => <option key={n} value={n}>{n} stars and above</option>)}</select></label>
         <label className="flex min-h-11 items-center gap-3 self-end text-sm text-on-surface"><input type="checkbox" checked={refundableOnly} onChange={(event) => { setRefundableOnly(event.target.checked); setPage(1); }} className="h-5 w-5 accent-primary"/>Refundable rates only</label>
       </section>}
 
       {!query && <div role="status" className="mx-auto max-w-xl rounded-2xl border border-border-muted bg-white p-8 text-center text-sm text-text-secondary">Preparing your search…</div>}
-      {query?.invalid && <div className="mx-auto max-w-xl rounded-2xl border border-border-muted bg-white p-8 text-center"><span className="material-symbols-outlined text-4xl text-primary">travel_explore</span><h1 className="mt-3 font-serif text-3xl text-on-surface">Where would you like to go?</h1><p className="mt-2 text-sm text-text-secondary">Start a search to see live stays, available rates, and details for your dates.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Search destinations</Link></div>}
       {query?.resolving && <div role="status" className="mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-border-muted bg-white p-8 text-sm text-text-secondary"><span className="material-symbols-outlined animate-spin text-primary">progress_activity</span>Finding the exact LiteAPI destination for {query.destination}…</div>}
       {query?.error && <div role="alert" className="mx-auto max-w-xl rounded-2xl border border-amber-200 bg-white p-8 text-center"><h1 className="font-serif text-2xl text-on-surface">We couldn’t start that search</h1><p className="mt-2 text-sm text-text-secondary">{query.error}</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Choose another destination</Link></div>}
-      {body && <><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-primary">{query.hotelId ? "Hotel search" : "Stays in"}</p><h1 className="mt-1 font-serif text-3xl font-medium text-on-surface md:text-4xl">{query.destination}</h1><p className="mt-2 text-sm text-text-secondary">{meta ? `${meta.total} ${meta.total === 1 ? "stay" : "stays"} found` : "Checking live availability"}</p></div></div>
+      {body && <><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-primary">{query.hotelId ? "Hotel search" : query.allStays ? "All stays" : "Stays in"}</p><h1 className="mt-1 font-serif text-3xl font-medium text-on-surface md:text-4xl">{query.allStays ? "Stays across India" : query.destination}</h1><p className="mt-2 text-sm text-text-secondary">{meta ? `${meta.total} ${meta.total === 1 ? "stay" : "stays"} available ${query.checkIn} – ${query.checkOut}` : "Checking live availability"}</p></div>{query.allStays && <Link href="/#destinations" className="hidden text-sm font-semibold text-primary hover:underline sm:inline">Choose a destination →</Link>}</div>
         {loading && <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[0,1,2,3,4,5].map((x) => <Skeleton key={x}/>)}</div>}
         {!loading && error && <div role="alert" className="rounded-2xl border border-red-200 bg-white p-8 text-center"><span className="material-symbols-outlined text-3xl text-red-700">wifi_off</span><h2 className="mt-3 font-serif text-2xl text-on-surface">We couldn’t load stays</h2><p className="mt-2 text-sm text-text-secondary">{error}</p><button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-5 min-h-11 rounded-full bg-primary px-5 text-sm font-semibold text-white">Try again</button></div>}
         {!loading && !error && hotels.length === 0 && <div className="rounded-2xl border border-border-muted bg-white p-10 text-center"><span className="material-symbols-outlined text-4xl text-primary">search_off</span><h2 className="mt-3 font-serif text-2xl text-on-surface">No available stays found</h2><p className="mt-2 text-sm text-text-secondary">Try different dates or another destination.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Change search</Link></div>}

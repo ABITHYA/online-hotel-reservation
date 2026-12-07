@@ -6,6 +6,7 @@ import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Footer from "@/components/layout/Footer";
 import { getHotel, getHotelRates } from "@/lib/api/hotels";
 import { displayINR } from "@/lib/utils/currency";
+import { customerPrice, SERVICE_FEE_PERCENT } from "@/lib/pricing/service-fee.mjs";
 
 const FALLBACK_IMAGE = "/hotel-fallback.svg";
 const dateAfter = (days) => {
@@ -31,12 +32,17 @@ function HotelDetailContent() {
         .slice(0, 4);
     } catch {}
 
-    const roomCount = Math.min(4, Math.max(1, Number(params.get("rooms") || 1)));
-    const adults = Math.min(6, Math.max(1, Number(params.get("adults") || 2)));
+    // `adults` is the total for the stay, split across rooms the same way the
+    // results page splits it, so both pages quote the same occupancy.
+    const roomCount = Math.min(4, Math.max(1, Number(params.get("roomCount") || params.get("rooms")) || 1));
+    const adults = Math.min(roomCount * 6, Math.max(roomCount, Number(params.get("adults")) || 2));
     return {
       checkIn: params.get("checkIn") || dateAfter(14),
       checkOut: params.get("checkOut") || dateAfter(17),
-      rooms: Array.from({ length: roomCount }, () => ({ adults, children })),
+      rooms: Array.from({ length: roomCount }, (_, i) => ({
+        adults: Math.floor(adults / roomCount) + (i < adults % roomCount ? 1 : 0),
+        children: i === 0 ? children : [],
+      })),
       nationality: "IN",
     };
   }, [params]);
@@ -97,7 +103,8 @@ function HotelDetailContent() {
     (Date.parse(`${stay.checkOut}T00:00:00Z`) - Date.parse(`${stay.checkIn}T00:00:00Z`)) / 86400000
   );
   const chosen = offers.find((offer) => offer.offerToken === selected && offer.offerId) || null;
-  const chosenPrice = chosen?.price?.suggestedSellingPrice || chosen?.price?.supplierTotal;
+  // Customer total: supplier price (taxes included) plus the service fee
+  const chosenPrice = customerPrice(chosen?.price?.supplierTotal);
   const query = params.toString();
   const guestCount = stay.rooms.reduce(
     (sum, room) => sum + room.adults + room.children.length,
@@ -117,6 +124,7 @@ function HotelDetailContent() {
       rooms: JSON.stringify(stay.rooms),
       stayQuery: query,
       estimate: String(chosenPrice.amount),
+      roomPrice: String(chosenPrice.roomPrice),
       currency: chosenPrice.currency || "INR",
     });
     router.push(`/checkout?${checkout.toString()}`);
@@ -125,7 +133,7 @@ function HotelDetailContent() {
   if (loading) {
     return <div className="mx-auto w-full max-w-7xl p-8" aria-label="Loading hotel details">
       <div className="aspect-[4/3] animate-pulse rounded-2xl bg-surface-sand sm:aspect-[16/9]" />
-      <p className="mt-4 text-text-secondary">Loading hotel and live room availabilityΓÇª</p>
+      <p className="mt-4 text-text-secondary">Loading hotel and live room availability…</p>
     </div>;
   }
 
@@ -144,13 +152,13 @@ function HotelDetailContent() {
 
   return <div className="flex min-h-screen w-full min-w-0 flex-col">
     <section className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-3 pt-5 md:px-8">
-      <Link href={detailHref} className="text-sm font-semibold text-primary">ΓåÉ Back to {hotel.city || "stays"}</Link>
+      <Link href={detailHref} className="text-sm font-semibold text-primary">← Back to {hotel.city || "stays"}</Link>
       <h1 className="mt-4 break-words font-serif text-3xl font-semibold md:text-4xl">{hotel.name}</h1>
       <p className="mt-2 break-words text-sm text-text-secondary">{[hotel.address, hotel.city, hotel.country].filter(Boolean).join(", ")}</p>
       <p className="mt-2 text-sm">
-        {hotel.stars ? `${hotel.stars} stars ┬╖ ` : ""}
+        {hotel.stars ? `${hotel.stars} stars · ` : ""}
         {hotel.rating != null ? `Guest rating ${hotel.rating}/10` : "Guest rating unavailable"}
-        {hotel.reviewCount != null ? ` ┬╖ ${hotel.reviewCount} reviews` : ""}
+        {hotel.reviewCount != null ? ` · ${hotel.reviewCount} reviews` : ""}
       </p>
     </section>
 
@@ -206,17 +214,17 @@ function HotelDetailContent() {
         <section>
           <h2 className="font-serif text-2xl font-semibold">Amenities & facilities</h2>
           {hotel.facilities?.length
-            ? <ul className="mt-4 grid gap-3 sm:grid-cols-2">{hotel.facilities.map((facility) => <li key={facility.id || facility.name} className="rounded-xl bg-surface-sand p-3 text-sm">Γ£ô {facility.name}</li>)}</ul>
+            ? <ul className="mt-4 grid gap-3 sm:grid-cols-2">{hotel.facilities.map((facility) => <li key={facility.id || facility.name} className="rounded-xl bg-surface-sand p-3 text-sm">✓ {facility.name}</li>)}</ul>
             : <p className="mt-3 text-sm text-text-secondary">Facility details are not available.</p>}
         </section>
 
         <section id="available-rooms" className="scroll-mt-24">
           <h2 className="font-serif text-2xl font-semibold">Available rooms</h2>
-          <p className="mt-1 text-sm text-text-secondary">{stay.checkIn} ΓåÆ {stay.checkOut} ┬╖ {nights} nights ┬╖ {stay.rooms.length} room(s)</p>
+          <p className="mt-1 text-sm text-text-secondary">{stay.checkIn} → {stay.checkOut} · {nights} nights · {stay.rooms.length} room(s)</p>
           {offers.length
             ? <div className="mt-4 space-y-3">{offers.map((offer, index) => {
               const isSelected = selected === offer.offerToken;
-              const offerPrice = offer.price?.suggestedSellingPrice || offer.price?.supplierTotal;
+              const offerPrice = customerPrice(offer.price?.supplierTotal);
               const boardNames = [...new Set((offer.rooms || []).map((room) => room.boardName || room.boardType).filter(Boolean))];
               const roomTags = [...new Set((offer.rooms || []).map((room) => room.cancellation?.refundableTag).filter(Boolean))];
               const cancellationTimes = [...new Set((offer.rooms || []).flatMap((room) => (room.cancellation?.policies || []).map((policy) => policy.cancelTime).filter(Boolean)))];
@@ -239,13 +247,13 @@ function HotelDetailContent() {
                       <div>
                         <h3 className="break-words font-semibold">{offer.rooms?.[0]?.name || "Room name not provided"}</h3>
                         <p className="mt-1 text-sm text-text-secondary">
-                          {offer.rooms?.length || stay.rooms.length} room(s) ┬╖ {offer.rooms?.reduce((sum, room) => sum + (room.adults || 0), 0) || guestCount} adults
-                          {offer.rooms?.some((room) => (room.childCount || room.childrenAges?.length || 0) > 0) ? ` ┬╖ ${offer.rooms.reduce((sum, room) => sum + (room.childCount || room.childrenAges?.length || 0), 0)} children` : ""}
+                          {offer.rooms?.length || stay.rooms.length} room(s) · {offer.rooms?.reduce((sum, room) => sum + (room.adults || 0), 0) || guestCount} adults
+                          {offer.rooms?.some((room) => (room.childCount || room.childrenAges?.length || 0) > 0) ? ` · ${offer.rooms.reduce((sum, room) => sum + (room.childCount || room.childrenAges?.length || 0), 0)} children` : ""}
                         </p>
                       </div>
                       <strong className="min-w-0 text-left text-primary sm:text-right">
                         {moneyText(offerPrice)}
-                        <small className="block text-xs font-normal text-text-secondary">total stay</small>
+                        <small className="block text-xs font-normal text-text-secondary">total stay · incl. taxes &amp; fees</small>
                       </strong>
                     </div>
                     {(boardNames.length > 0 || roomTags.length > 0 || cancellationTimes.length > 0 || offer.price?.hasTaxesPayableAtHotel) && <div className="mt-3 flex flex-wrap gap-2 text-xs">
@@ -262,7 +270,7 @@ function HotelDetailContent() {
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl bg-surface-sand p-4"><h3 className="font-semibold">Check-in</h3><p className="mt-1 text-sm">{hotel.checkIn?.start || "Time not provided"}{hotel.checkIn?.end ? ` ΓÇô ${hotel.checkIn.end}` : ""}</p></div>
+          <div className="rounded-xl bg-surface-sand p-4"><h3 className="font-semibold">Check-in</h3><p className="mt-1 text-sm">{hotel.checkIn?.start || "Time not provided"}{hotel.checkIn?.end ? ` – ${hotel.checkIn.end}` : ""}</p></div>
           <div className="rounded-xl bg-surface-sand p-4"><h3 className="font-semibold">Check-out</h3><p className="mt-1 text-sm">{hotel.checkOut?.time || "Time not provided"}</p></div>
         </section>
       </div>
@@ -270,10 +278,12 @@ function HotelDetailContent() {
       <aside className="h-fit min-w-0 rounded-2xl border border-border-muted bg-surface-card p-5 shadow-sm lg:sticky lg:top-24">
         <h2 className="font-serif text-xl font-semibold">Your stay</h2>
         <dl className="mt-4 space-y-2 text-sm">
-          <div className="flex justify-between gap-3"><dt>Dates</dt><dd className="text-right">{stay.checkIn} ΓåÆ {stay.checkOut}</dd></div>
-          <div className="flex justify-between gap-3"><dt>Guests / rooms</dt><dd className="text-right">{guestCount} guests ┬╖ {stay.rooms.length} rooms</dd></div>
+          <div className="flex justify-between gap-3"><dt>Dates</dt><dd className="text-right">{stay.checkIn} → {stay.checkOut}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Guests / rooms</dt><dd className="text-right">{guestCount} guests · {stay.rooms.length} rooms</dd></div>
           {chosen && <>
-            <div className="flex justify-between gap-3 border-t border-border-muted pt-3"><dt>{chosen.rooms?.[0]?.name || "Selected rate"}</dt><dd className="text-right font-semibold">{moneyText(chosenPrice)}</dd></div>
+            <div className="flex justify-between gap-3 border-t border-border-muted pt-3"><dt className="min-w-0 break-words">{chosen.rooms?.[0]?.name || "Selected rate"} <span className="block text-xs text-text-secondary">incl. taxes</span></dt><dd className="text-right">{chosenPrice ? displayINR(chosenPrice.roomPrice, chosenPrice.currency) : "Price unavailable"}</dd></div>
+            {chosenPrice && <div className="flex justify-between gap-3"><dt>Service fee ({SERVICE_FEE_PERCENT}%)</dt><dd className="text-right">{displayINR(chosenPrice.serviceFee, chosenPrice.currency)}</dd></div>}
+            <div className="flex justify-between gap-3 border-t border-border-muted pt-3 text-base"><dt className="font-semibold">Total</dt><dd className="text-right font-semibold text-primary">{moneyText(chosenPrice)}</dd></div>
             {chosen.price?.hasTaxesPayableAtHotel && <div className="flex justify-between gap-3 text-xs"><dt>Some taxes payable at property</dt><dd>See room terms</dd></div>}
           </>}
         </dl>
@@ -292,7 +302,7 @@ function HotelDetailContent() {
       <div className="mx-auto flex max-w-7xl items-center gap-3">
         <div className="min-w-0 flex-1">
           {chosen
-            ? <><p className="truncate text-xs text-text-secondary">{chosen.rooms?.[0]?.name || "Selected rate"} ┬╖ total stay</p><p className="font-serif text-lg font-bold text-primary">{moneyText(chosenPrice)}</p></>
+            ? <><p className="truncate text-xs text-text-secondary">{chosen.rooms?.[0]?.name || "Selected rate"} · total incl. taxes &amp; fees</p><p className="font-serif text-lg font-bold text-primary">{moneyText(chosenPrice)}</p></>
             : <p className="text-sm font-medium text-text-secondary">Choose a room to see its price</p>}
         </div>
         <button type="button" disabled={!chosen?.offerToken || !chosen?.offerId || !chosenPrice?.amount} onClick={bookNow} className="min-h-11 shrink-0 rounded-xl bg-primary px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Book Now</button>
@@ -304,5 +314,5 @@ function HotelDetailContent() {
 }
 
 export default function HotelDetailPage() {
-  return <Suspense fallback={<div className="p-8">Loading stay detailsΓÇª</div>}><HotelDetailContent /></Suspense>;
+  return <Suspense fallback={<div className="p-8">Loading stay details…</div>}><HotelDetailContent /></Suspense>;
 }

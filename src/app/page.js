@@ -12,8 +12,8 @@ const destinations = [
   ["Mumbai", "Sea-facing promenades, art deco streets, and big-city energy.", "photo-1570168007204-dfb528c6958f"],
   ["Udaipur", "Lakeside sunsets, historic havelis, and quiet courtyards.", "photo-1595658658481-d53d3f999875"],
   ["Agra", "Mughal landmarks and memorable sunrise views.", "photo-1564507592333-c60657eea523"],
-  ["Amritsar", "Warm hospitality, celebrated food, and living traditions.", "photo-1588096344356-1e1c9f2eab71"],
-  ["Chandigarh", "Garden city calm, considered architecture, and easy weekends.", "photo-1596779292525-8be334d5c9f5"],
+  ["Amritsar", "Warm hospitality, celebrated food, and living traditions.", "photo-1517427677506-ade074eb1432"],
+  ["Chandigarh", "Garden city calm, considered architecture, and easy weekends.", "photo-1614687345016-9183348d8f35"],
   ["Srinagar", "Shikara rides, mountain reflections, and gardens in bloom.", "photo-1595815771614-ade9d652a65d"],
   ["Rishikesh", "River views, foothill walks, and a restorative pace.", "photo-1581793745862-99fde7fa73d2"],
 ];
