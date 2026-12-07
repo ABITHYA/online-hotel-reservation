@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth/session";
+﻿import { requireAdmin } from "@/lib/auth/session";
 import { listPendingReviews, moderatePendingReview } from "@/lib/db/reviews.repo";
 import { isUuid, mapAdminReviews } from "@/lib/services/reviews/reviews-data.mjs";
 import { assertSameOrigin, parseJson } from "@/lib/security/request";
