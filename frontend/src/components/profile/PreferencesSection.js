@@ -5,7 +5,6 @@ import { useState } from "react";
 export default function PreferencesSection({ profile, onSave }) {
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
-    preferredCurrency: profile?.preferredCurrency || "INR (₹)",
     preferredLanguage: profile?.preferredLanguage || "English (India)",
     dietaryPreference: profile?.dietaryPreference || "Vegetarian",
     accessibilityNeeds: profile?.accessibilityNeeds || "None",
@@ -53,7 +52,6 @@ export default function PreferencesSection({ profile, onSave }) {
 
   const handleCancel = () => {
     setFormData({
-      preferredCurrency: profile?.preferredCurrency || "INR (₹)",
       preferredLanguage: profile?.preferredLanguage || "English (India)",
       dietaryPreference: profile?.dietaryPreference || "Vegetarian",
       accessibilityNeeds: profile?.accessibilityNeeds || "None",
@@ -119,25 +117,7 @@ export default function PreferencesSection({ profile, onSave }) {
           <label className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider">
             Display Currency
           </label>
-          {isEditing ? (
-            <select
-              value={formData.preferredCurrency}
-              onChange={(e) => setFormData({ ...formData, preferredCurrency: e.target.value })}
-              className="h-11 px-3 bg-surface-sand/50 rounded-xl text-sm font-medium text-on-surface outline-none focus:ring-2 focus:ring-primary border border-border-muted/50"
-            >
-              <option value="INR (₹)">INR (₹) · Indian Rupee</option>
-              <option value="USD ($)">USD ($) · US Dollar</option>
-              <option value="EUR (€)">EUR (€) · Euro</option>
-              <option value="AED (د.إ)">AED (د.إ) · UAE Dirham</option>
-            </select>
-          ) : (
-            <div className="flex items-center gap-2 py-1">
-              <span className="font-semibold text-sm text-on-surface">{formData.preferredCurrency}</span>
-              <span className="text-[10px] bg-badge-green-subtle text-secondary font-bold px-2 py-0.5 rounded-full">
-                Primary
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 py-1"><span className="font-semibold text-sm text-on-surface">₹ INR · Indian Rupee</span><span className="text-[10px] bg-badge-green-subtle text-secondary font-bold px-2 py-0.5 rounded-full">Fixed</span></div>
         </div>
 
         <div className="flex flex-col gap-1.5">

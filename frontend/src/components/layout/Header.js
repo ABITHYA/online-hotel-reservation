@@ -68,13 +68,7 @@ export default function Header() {
         {/* Right Actions */}
         <div className="flex items-center gap-3">
           {/* Currency Pill */}
-          <button
-            type="button"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sand text-on-surface text-xs font-semibold hover:bg-surface-oyster transition-colors"
-          >
-            <span>{profile?.preferredCurrency || "INR (₹)"}</span>
-            <span className="material-symbols-outlined text-[14px] text-text-secondary">expand_more</span>
-          </button>
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sand text-on-surface text-xs font-semibold">₹ INR</span>
 
           {/* Verification Badge */}
           <Link

@@ -1,122 +1,70 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { useUser } from "@/context/UserContext";
+
+const links = [["Home", "/"], ["Destinations", "/#destinations"], ["Collections", "/#collections"], ["My Bookings", "/dashboard"], ["Contact", "/#contact"]];
+
+function BrandMark() {
+  return <svg aria-hidden="true" viewBox="0 0 56 40" className="h-9 w-12 shrink-0 fill-none stroke-[#d4a94e] stroke-[3.2]"><path d="M3 13C12 9 16 4 24 4c8 0 13 7 22 6 3 0 5-1 7-2-8 7-13 10-21 10-9 0-14-7-22-7-3 0-5 1-7 2Z"/><path d="M3 22c9-4 13-9 21-9s13 7 22 6c3 0 5-1 7-2-8 7-13 10-21 10-9 0-14-7-22-7-3 0-5 1-7 2Z"/><path d="M3 31c9-4 13-9 21-9s13 7 22 6c3 0 5-1 7-2-8 7-13 10-21 10-9 0-14-7-22-7-3 0-5 1-7 2Z"/></svg>;
+}
 
 export default function Header() {
   const pathname = usePathname();
-  const { profile, isSyncing } = useUser();
+  const router = useRouter();
+  const { profile, reloadProfile } = useUser();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [hash, setHash] = useState("");
+  const logoClicks = useRef({ count: 0, lastClick: 0 });
+  const bookingsHref = profile ? "/dashboard" : "/login?next=%2Fdashboard";
 
-  const isVerified = profile?.verification?.status === "verified";
-  const userInitial = profile?.firstName?.[0] || "N";
+  useEffect(() => {
+    const updateHash = () => setHash(window.location.hash);
+    updateHash();
+    window.addEventListener("hashchange", updateHash);
+    return () => window.removeEventListener("hashchange", updateHash);
+  }, []);
 
-  return (
-    <header className="fixed top-0 w-full z-50 bg-surface-base/90 backdrop-blur-xl border-b border-border-muted/40 shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
-      <div className="mx-auto max-w-7xl h-16 px-4 md:px-8 flex items-center justify-between">
-        {/* Brand */}
-        <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center font-serif font-bold text-lg shadow-sm">
-              S
-            </div>
-            <span className="font-serif text-2xl font-semibold text-on-surface tracking-tight">
-              Staylane
-            </span>
-          </Link>
+  async function logout() {
+    setSigningOut(true);
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign out failed");
+      await reloadProfile();
+      setMenuOpen(false);
+      router.push("/");
+    } catch {
+      setSigningOut(false);
+    }
+  }
 
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-text-secondary">
-            <Link
-              href="/"
-              className={`transition-colors hover:text-on-surface ${
-                pathname === "/" ? "text-primary font-semibold" : ""
-              }`}
-            >
-              Explore Stays
-            </Link>
-            <Link
-              href="/hotels"
-              className={`transition-colors hover:text-on-surface ${
-                pathname.startsWith("/hotels") ? "text-primary font-semibold" : ""
-              }`}
-            >
-              Destinations & Palaces
-            </Link>
-            <Link
-              href="/profile"
-              className={`transition-colors hover:text-on-surface flex items-center gap-1.5 ${
-                pathname === "/profile" ? "text-primary font-semibold" : ""
-              }`}
-            >
-              <span>My Account</span>
-              {isVerified && (
-                <span className="material-symbols-outlined text-[15px] text-secondary">verified</span>
-              )}
-            </Link>
-            <Link
-              href="/auth/signup"
-              className={`transition-colors hover:text-on-surface ${
-                pathname === "/auth/signup" ? "text-primary font-semibold" : ""
-              }`}
-            >
-              Sign Up
-            </Link>
-          </nav>
-        </div>
+  function isActive(label, href) {
+    if (href === "/") return pathname === "/" && !hash;
+    if (label === "My Bookings") return pathname.startsWith("/dashboard");
+    return href.startsWith("/#") && pathname === "/" && hash === href.slice(1);
+  }
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-3">
-          {/* Currency Pill */}
-          <button
-            type="button"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sand text-on-surface text-xs font-semibold hover:bg-surface-oyster transition-colors"
-          >
-            <span>{profile?.preferredCurrency || "INR (₹)"}</span>
-            <span className="material-symbols-outlined text-[14px] text-text-secondary">expand_more</span>
-          </button>
+  function handleLogoClick(event) {
+    const now = Date.now();
+    const previous = logoClicks.current;
+    logoClicks.current = { count: now - previous.lastClick <= 1800 ? previous.count + 1 : 1, lastClick: now };
+    if (logoClicks.current.count >= 5) {
+      event.preventDefault();
+      logoClicks.current = { count: 0, lastClick: 0 };
+      router.push("/admin/login");
+    }
+  }
 
-          {/* Verification Badge */}
-          <Link
-            href="/profile"
-            className={`hidden lg:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full transition-all ${
-              isVerified
-                ? "text-secondary bg-badge-green-subtle"
-                : "text-tertiary bg-badge-amber-subtle"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]">
-              {isVerified ? "verified_user" : "hourglass_top"}
-            </span>
-            <span>{isVerified ? "Verified Patron" : "Verify ID"}</span>
-          </Link>
-
-          {/* Profile Avatar Button */}
-          <Link
-            href="/profile"
-            aria-label="Traveler Profile"
-            className={`relative w-9 h-9 rounded-full flex items-center justify-center ring-2 transition-all overflow-hidden bg-surface-sand ${
-              pathname === "/profile" ? "ring-primary" : "ring-border-muted hover:ring-primary"
-            }`}
-          >
-            {profile?.avatarUrl ? (
-              <img
-                alt={profile?.displayName || "Profile"}
-                className="w-full h-full object-cover"
-                src={profile.avatarUrl}
-              />
-            ) : (
-              <span className="font-serif font-bold text-sm text-primary">{userInitial}</span>
-            )}
-
-            {isSyncing && (
-              <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
-              </span>
-            )}
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
+  return <header className="sticky top-0 z-50 border-b border-white/10 bg-[#06251f] text-white shadow-sm">
+    <div className="mx-auto flex h-[66px] max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8">
+      <Link href="/" onClick={handleLogoClick} className="flex min-w-0 items-center gap-2.5" aria-label="Staylane home"><BrandMark/><span className="font-serif text-[25px] font-medium tracking-tight text-white sm:text-[29px]">STAYLANE</span><span className="ml-1 hidden h-8 border-l border-[#d2b568]/70 sm:block"/><span className="hidden whitespace-nowrap text-[10px] font-medium uppercase tracking-[.14em] text-[#e0cf9e] lg:block">Your stay, beautifully planned.</span></Link>
+      <nav aria-label="Main navigation" className="hidden items-center gap-5 xl:flex">{links.map(([label, href]) => { const target = label === "My Bookings" ? bookingsHref : href; const active = isActive(label, href); return <Link key={label} href={target} aria-current={active ? "page" : undefined} className={`relative whitespace-nowrap py-5 text-sm transition-colors hover:text-[#e4c878] ${active ? "text-white after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#d6b45e]" : "text-white/90"}`}>{label}</Link>; })}</nav>
+      <div className="hidden items-center gap-2 sm:flex"><Link href={profile ? "/wishlist" : "/login"} aria-label="Saved stays" title="Saved stays" className="flex h-10 w-10 items-center justify-center rounded-full text-white transition hover:bg-white/10 hover:text-[#e4c878]"><span className="material-symbols-outlined">favorite</span></Link>{profile ? <><Link href="/profile" className="rounded-xl border border-white/45 px-4 py-2 text-sm hover:border-[#e4c878]">Profile</Link><button type="button" disabled={signingOut} onClick={logout} className="rounded-xl border border-white/45 px-4 py-2 text-sm hover:border-[#e4c878] disabled:opacity-60">{signingOut ? "Signing out…" : "Logout"}</button></> : <Link href="/login" className="rounded-xl bg-[#d6b45e] px-4 py-2 text-sm font-semibold text-[#06251f]">Login / Sign Up</Link>}</div>
+      <button type="button" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 xl:hidden"><span className="material-symbols-outlined">{menuOpen ? "close" : "menu"}</span></button>
+    </div>
+    {menuOpen && <nav aria-label="Mobile navigation" className="border-t border-white/10 bg-[#06251f] px-5 py-3 xl:hidden">{links.map(([label, href]) => { const target = label === "My Bookings" ? bookingsHref : href; const active = isActive(label, href); return <Link key={label} href={target} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex min-h-12 items-center border-b border-white/10 text-sm font-medium last:border-0 ${active ? "text-[#e4c878]" : "text-white"}`}>{label}</Link>; })}<Link href={profile ? "/profile" : "/login"} onClick={() => setMenuOpen(false)} className="flex min-h-12 items-center border-b border-white/10 text-sm font-medium text-white">{profile ? "Profile" : "Login / Sign Up"}</Link><Link href={profile ? "/wishlist" : "/login"} onClick={() => setMenuOpen(false)} className="flex min-h-12 items-center border-b border-white/10 text-sm font-medium text-white">Saved stays</Link>{profile && <button type="button" disabled={signingOut} onClick={logout} className="flex min-h-12 w-full items-center text-left text-sm font-medium text-white disabled:opacity-60">{signingOut ? "Signing out…" : "Logout"}</button>}</nav>}
+  </header>;
 }

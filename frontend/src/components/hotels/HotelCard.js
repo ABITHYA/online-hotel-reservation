@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { displayINR } from "@/lib/utils/currency";
 
 export default function HotelCard({ hotel }) {
   const [isSaved, setIsSaved] = useState(false);
@@ -123,16 +124,16 @@ export default function HotelCard({ hotel }) {
         <div className="pt-4 border-t border-border-muted/50 flex items-end justify-between">
           <div>
             <span className="text-xs text-text-secondary block">
-              Total ${hotel.totalPrice || hotel.pricePerNight * 5} ({hotel.totalNights || 5} nights · taxes incl.)
+              Total {displayINR(hotel.totalPrice || hotel.pricePerNight * 5, hotel.currencyCode)} ({hotel.totalNights || 5} nights · taxes incl.)
             </span>
           </div>
           <div className="text-right">
             <div className="flex items-baseline justify-end gap-1">
               {hotel.originalPrice && (
-                <span className="line-through text-xs text-text-secondary">${hotel.originalPrice}</span>
+                <span className="line-through text-xs text-text-secondary">{displayINR(hotel.originalPrice, hotel.currencyCode)}</span>
               )}
               <span className="font-serif text-xl font-bold text-primary">
-                ${hotel.pricePerNight}
+                {displayINR(hotel.pricePerNight, hotel.currencyCode)}
               </span>
               <span className="text-xs text-text-secondary">/ night</span>
             </div>

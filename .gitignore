@@ -45,3 +45,6 @@ next-env.d.ts
 !.env.example
 
 rates-test.txt
+online-hotel-reservation/
+frontend.zip
+*.utf16-backup

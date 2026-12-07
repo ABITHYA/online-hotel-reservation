@@ -1,0 +1,35 @@
+# Staylane Phase 2: Admin and Hotel API Research
+
+Research reviewed on 2 December 2026. Repository activity, supplier coverage, terms, and pricing can change; confirm with the provider before production use.
+
+## GitHub repository review
+
+| Repository | What it is / API coverage | Access, license, activity | Staylane fit |
+| --- | --- | --- | --- |
+| [stayingapi/hotel-api](https://github.com/stayingapi/hotel-api) | A GitHub resource hub for a hosted hotel search service, with live search, availability, price, listing and reviews endpoints plus examples. It is not the API server source or a dataset. | README documents bearer key access and a free tier; the repository shows an MIT license, 3 commits, 3 stars, and 0 forks at review. Free tier and current terms need direct verification. It does not establish verified inventory rights or Indian coverage. | Not integrated. It would add an overlapping supplier and booking compatibility is unproven. |
+| [stayingapi/travel-api](https://github.com/stayingapi/travel-api) | A newer sibling API resource hub covering hotel and short-term-rental search, rates, availability, photos, amenities, and reviews across named platforms. It is an API service plus examples, not an open dataset. | README documents bearer key authentication, free sandbox keys, and usage-based billing. Repository shows MIT, 3 commits, 0 stars, 0 forks at review. Platform access, Indian coverage, and data rights should be independently verified. | Not integrated. It would add another inventory and booking source that does not share LiteAPI identifiers or the existing prebook/Razorpay contract. |
+| [liteapi-travel/nodejs-sdk](https://github.com/liteapi-travel/nodejs-sdk) | JavaScript SDK for LiteAPI destinations, hotel listings/details, reviews, amenities, availability, booking, and analytics methods. It is an SDK, not an independent hotel API provider or dataset. | Requires a LiteAPI dashboard API key. The repository had no license file or license declaration visible at review; get permission/clarification before copying or redistributing SDK code. Activity observed: 91 commits, 160 stars, 4 forks. | Relevant reference for the existing supplier. Not integrated: Staylane already has a server-side LiteAPI client and Next API routes, so replacing that layer with another SDK is unnecessary and could conflict with backend booking work. |
+| [liteapi-travel/go-sdk](https://github.com/liteapi-travel/go-sdk) | Go SDK for LiteAPI hotel, static data, booking, and management endpoints. It is an SDK, not a provider or dataset. | Requires LiteAPI credentials. No license declaration was visible during review. Activity observed: 8 commits, 1 star, 0 forks. | Not suitable for the JavaScript frontend/backend stack. Researched only. |
+| [liteapi-travel/mcp-server](https://github.com/liteapi-travel/mcp-server) | MCP connector that exposes LiteAPI functions to compatible AI clients; not a customer-facing booking API or data feed. | README states MIT; live operations require an `X-API-Key`. | Not integrated: this site does not need an MCP connector in its customer flow. |
+
+GitHub topic pages ([hotel-search](https://github.com/topics/hotel-search), [hotel-api](https://github.com/topics/hotel-api), [hotels](https://github.com/topics/hotels)) are discovery indexes, not vetted APIs. They contain mixed demos, SDKs, scrapers, and unrelated projects. No public dataset or scraper was adopted.
+
+## Existing LiteAPI contract and INR
+
+The current server integration requests `INR` for rate searches; hotel detail and room-rate routes are already implemented. LiteAPI's documented place autocomplete returns IDs used in hotel searches, while its hotel content endpoints provide metadata and the rates endpoint returns bookable inventory, availability, and prices ([places search](https://docs.liteapi.travel/reference/get_data-places), [hotel listings and metadata](https://docs.liteapi.travel/reference/get_data-hotels), [room-rate request](https://docs.liteapi.travel/reference/post_hotels-rates)). The display layer rejects amounts whose returned currency is not INR; it does not perform exchange conversion.
+
+LiteAPI currently documents the core rates, prebook, and booking workflow as free subject to its terms and a 5000:1 search-to-book ratio. Place lookup is listed at $0.01 per request and price-index endpoints at $0.05 per request. The new homepage suggestions use the existing place autocomplete, so account usage should be monitored. Confirm the account's current terms and charges ([LiteAPI pricing and usage costs](https://docs.liteapi.travel/reference/api-pricing-usage-costs)).
+
+No additional provider was integrated. Existing code expects `LITEAPI_API_KEY` (server-side), optionally `LITEAPI_MODE`, `LITEAPI_BASE_URL`, and `LITEAPI_BOOK_BASE_URL`; the current `.env.example` does not list all of these names. No API key was available in this workspace, so live supplier calls were not tested in this task. Do not prefix supplier secrets with `NEXT_PUBLIC_`.
+
+## Admin backend dependencies
+
+The dashboard uses existing Supabase tables and the existing `profiles.role` authorization field. Its server-side setup expects `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and the privileged server-only `SUPABASE_SERVICE_ROLE_KEY`; no values were available in this workspace. Every admin page checks the signed-in user's role server-side; adding an admin role remains a controlled backend/database action. Current admin data access is read-only. The project does not expose verified hotel create/edit/visibility, user mutation, cancellation, refund, or booking-status update endpoints, so the UI does not present those actions as successful. Add audited, role-protected APIs before enabling them.
+
+Reports are derived from currently stored rows, not a dedicated analytics service. Revenue counts only paid records whose persisted currency is `INR`; other currencies are excluded without conversion. Lists are capped to bounded recent records, and the UI labels incomplete totals where the dataset is capped or a query fails.
+
+## Indian hotel discovery
+
+The homepage now offers 20 suggested Indian destinations across Rajasthan, coast/backwaters, mountains/lakes, and city/culture. Selecting one pre-fills LiteAPI place autocomplete; the traveller still selects the provider's actual place result and travel dates before the existing `/api/hotels/search` flow returns rate-backed hotel cards. Users can also type any other destination. Listings are not generated from sample hotel objects and do not show prices without an INR supplier rate.
+
+LiteAPI's docs describe country/city, place, and hotel-ID lookup and metadata such as images, addresses, ratings, amenities, and stable hotel IDs. Real Indian inventory coverage was not verified in this workspace because no LiteAPI key was present; therefore destination suggestions are supported by the existing API contract, while live Indian result counts and availability must be tested with the team's account. Hotel type filters and no-dates static browsing are not currently exposed by the app's API contract and were not simulated.

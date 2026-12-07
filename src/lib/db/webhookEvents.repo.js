@@ -1,4 +1,5 @@
 import "server-only";
+import crypto from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { AppError } from "@/lib/utils/errors";
 
@@ -9,53 +10,38 @@ function fail(error) {
   return new AppError("DB_ERROR", "Database error", 500);
 }
 
-/**
- * Records a webhook delivery. Returns { isNew: true } if it should be processed.
- * Repeated deliveries return { isNew: false }, except events that previously
- * failed, which are retried.
- */
-export async function recordWebhookEvent({ eventId, event }) {
-  const db = getSupabaseAdmin();
-  const { error } = await db.from(T).insert({ provider: "razorpay", event_id: eventId, event });
-  if (!error) return { isNew: true };
-  if (error.code !== "23505") throw fail(error);
-
-  const { data: existing, error: e2 } = await db
-    .from(T)
-    .select("status")
-    .eq("provider", "razorpay")
-    .eq("event_id", eventId)
-    .single();
-  if (e2) throw fail(e2);
-
-  if (existing.status === "failed") {
-    // Atomically claim the retry so concurrent deliveries don't both process it
-    const { data: claimed } = await db
-      .from(T)
-      .update({ status: "received", error: null })
-      .eq("provider", "razorpay")
-      .eq("event_id", eventId)
-      .eq("status", "failed")
-      .select("id");
-    return { isNew: claimed?.length > 0 };
-  }
-  return { isNew: false };
+/** Atomically claims a new, failed, or expired webhook delivery. */
+export async function claimWebhookEvent({ eventId, event, token = crypto.randomUUID(), leaseSeconds = 300 }) {
+  const { data, error } = await getSupabaseAdmin().rpc("claim_webhook_event", {
+    p_provider: "razorpay",
+    p_event_id: eventId,
+    p_event: event,
+    p_processing_token: token,
+    p_lease_seconds: leaseSeconds,
+  });
+  if (error) throw fail(error);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row.claim_state !== "string") throw new AppError("DB_ERROR", "Could not claim webhook event", 500);
+  return { ...row, token };
 }
 
-export async function markWebhookProcessed(eventId) {
-  const { error } = await getSupabaseAdmin()
-    .from(T)
-    .update({ status: "processed", processed_at: new Date().toISOString() })
-    .eq("provider", "razorpay")
-    .eq("event_id", eventId);
+export async function markWebhookProcessed(eventId, token) {
+  const { data, error } = await getSupabaseAdmin().rpc("complete_webhook_event", {
+    p_provider: "razorpay",
+    p_event_id: eventId,
+    p_processing_token: token,
+  });
   if (error) throw fail(error);
+  return data === true;
 }
 
-export async function markWebhookFailed(eventId, message) {
-  const { error } = await getSupabaseAdmin()
-    .from(T)
-    .update({ status: "failed", error: String(message).slice(0, 300) })
-    .eq("provider", "razorpay")
-    .eq("event_id", eventId);
+export async function markWebhookFailed(eventId, token, message) {
+  const { data, error } = await getSupabaseAdmin().rpc("fail_webhook_event", {
+    p_provider: "razorpay",
+    p_event_id: eventId,
+    p_processing_token: token,
+    p_error: String(message).slice(0, 300),
+  });
   if (error) throw fail(error);
+  return data === true;
 }

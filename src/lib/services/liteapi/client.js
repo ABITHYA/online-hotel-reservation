@@ -76,7 +76,14 @@ export async function liteapiRequest({
     if (e?.name === "AbortError") {
       throw new AppError("SUPPLIER_TIMEOUT", "Hotel supplier took too long to respond", 504);
     }
-    console.error("[liteapi] network error", method, path, e?.cause?.code ?? e?.name);
+    console.error("[liteapi] network error", {
+  method,
+  path,
+  name: e?.name,
+  code: e?.code,
+  causeCode: e?.cause?.code,
+  causeMessage: e?.cause?.message,
+});
     throw new AppError("SUPPLIER_UNREACHABLE", "Could not reach the hotel supplier", 502);
   } finally {
     clearTimeout(timer);

@@ -9,11 +9,11 @@ import { HOTELS } from "@/lib/data/hotels";
 
 export default function HotelsSearchPage() {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [activeQuickFilter, setActiveQuickFilter] = useState("Under $200");
+  const [activeQuickFilter, setActiveQuickFilter] = useState("Under ₹20,000");
   const [isMapView, setIsMapView] = useState(false);
   const [sortBy, setSortBy] = useState("Curated match");
 
-  const quickFilters = ["Under $200", "Top Rated 9+", "Free breakfast", "Pool", "Superhost"];
+  const quickFilters = ["Under ₹20,000", "Top Rated 9+", "Free breakfast", "Pool", "Superhost"];
 
   return (
     <div className="flex flex-col w-full min-h-screen">

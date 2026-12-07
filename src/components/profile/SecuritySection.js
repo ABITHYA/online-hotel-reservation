@@ -206,7 +206,7 @@ export default function SecuritySection({ security, onShowToast }) {
         <div className="flex flex-col gap-4 pb-6 border-b border-border-muted/50">
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="font-semibold text-sm text-on-surface">Where You're Logged In</h4>
+              <h4 className="font-semibold text-sm text-on-surface">Where You&apos;re Logged In</h4>
               <p className="text-xs text-text-secondary mt-0.5">
                 Active sessions across your devices. Sign out of any sessions you do not recognize.
               </p>

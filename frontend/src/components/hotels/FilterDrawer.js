@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { displayINR } from "@/lib/utils/currency";
 
 export default function FilterDrawer({ isOpen, onClose, onApply }) {
   const [priceRange, setPriceRange] = useState(250);
@@ -58,7 +59,7 @@ export default function FilterDrawer({ isOpen, onClose, onApply }) {
           <div className="space-y-3">
             <div className="flex justify-between items-baseline">
               <span className="text-sm font-semibold text-on-surface">Nightly Rate Cap</span>
-              <span className="text-sm font-bold text-primary">${priceRange} / night</span>
+              <span className="text-sm font-bold text-primary">{displayINR(priceRange)} / night</span>
             </div>
             <input
               type="range"
@@ -70,8 +71,8 @@ export default function FilterDrawer({ isOpen, onClose, onApply }) {
               className="w-full accent-primary h-2 bg-surface-sand rounded-lg cursor-pointer"
             />
             <div className="flex justify-between text-xs text-text-secondary">
-              <span>$50 min</span>
-              <span>$500+ max</span>
+              <span>{displayINR(50)} min</span>
+              <span>{displayINR(500)}+ max</span>
             </div>
           </div>
 
