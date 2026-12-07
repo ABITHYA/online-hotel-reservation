@@ -1,39 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Staylane: hotel booking
 
-## Getting Started
+Next.js 16 app for searching and booking hotels in India. It uses LiteAPI for
+hotels and rates, Supabase for accounts and bookings, and Razorpay for payments.
 
-First, run the development server:
+## Run it locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Requirements: Node.js 20.9 or newer and npm.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Clone the repository and install dependencies:
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+   ```bash
+   git clone https://github.com/ABITHYA/online-hotel-reservation
+   cd online-hotel-reservation
+   npm ci
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+2. Create the env file. Copy `.env.example` to `.env.local` and fill in the
+   values (ask a teammate for the shared ones). `.env.local` is gitignored.
+   Never commit it.
 
-## Learn More
+3. Start the dev server:
 
-To learn more about Next.js, take a look at the following resources:
+   ```bash
+   npm run dev
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   Open http://localhost:3000.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Other commands: `npm run build` then `npm start` for a production build,
+`npm run lint`, and `node --test "tests/*.test.mjs"` for the tests.
 
-## Deploy on Vercel
+### Database
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Use the team's existing Supabase project (the URL and keys in `.env.local`).
+Its tables are already set up. The repository only holds the later migrations
+in `docs/sql/`, not the base schema, so a brand-new Supabase project cannot be
+built from it. When a new `docs/sql/phaseN_*.sql` file is added, run it once
+in that project's SQL Editor.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Test payments
+
+With Razorpay test keys, pay with any test method in the Razorpay window, such
+as Netbanking then "Success". LiteAPI sandbox bookings are not real
+reservations. Razorpay webhooks cannot reach `localhost`; payments are
+confirmed by the checkout page itself.
 
 ## Customer enquiries and admin access
 
