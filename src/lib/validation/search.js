@@ -77,7 +77,14 @@ export function validateSearchInput(body) {
   const details = {};
 
   const placeId = typeof body.placeId === "string" ? body.placeId.trim() : "";
-  if (!PLACE_ID_RE.test(placeId)) details.placeId = "A valid destination is required";
+  const hotelIds = body.hotelIds === undefined ? [] : body.hotelIds;
+  if (!Array.isArray(hotelIds) || hotelIds.length > 20 || hotelIds.some((id) => typeof id !== "string" || !/^[\w-]{1,64}$/.test(id.trim()))) {
+    details.hotelIds = "Provide up to 20 valid hotel IDs";
+  }
+  const validHotelIds = Array.isArray(hotelIds) ? [...new Set(hotelIds.map((id) => typeof id === "string" ? id.trim() : ""))] : [];
+  if ((!PLACE_ID_RE.test(placeId) && validHotelIds.length === 0) || (placeId && validHotelIds.length > 0)) {
+    details.placeId = "Provide either a valid destination or hotel IDs";
+  }
 
   const checkInDate = parseDate(body.checkIn);
   const checkOutDate = parseDate(body.checkOut);
@@ -115,7 +122,7 @@ export function validateSearchInput(body) {
 
   return {
     search: {
-      placeId,
+      ...(PLACE_ID_RE.test(placeId) ? { placeId } : { hotelIds: validHotelIds }),
       checkIn: body.checkIn,
       checkOut: body.checkOut,
       rooms,

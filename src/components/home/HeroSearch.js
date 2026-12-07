@@ -23,13 +23,22 @@ export default function HeroSearch() {
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      if (query.trim().length < 2 || place?.name === query) { setSuggestions([]); return; }
+      if (query.trim().length < 2 || place?.name === query) { setSuggestions([]); setSearchingPlaces(false); return; }
       setSearchingPlaces(true);
       try {
-        const res = await fetch(`/api/hotels/destinations?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal });
-        const json = await res.json();
-        if (!res.ok || !json.success) throw new Error(json.error?.message || "Could not load destinations.");
-        setSuggestions(json.data?.destinations || []);
+        const encodedQuery = encodeURIComponent(query.trim());
+        const [placesResult, hotelsResult] = await Promise.allSettled([
+          fetch(`/api/hotels/destinations?q=${encodedQuery}`, { signal: controller.signal }).then((res) => res.json()),
+          fetch(`/api/hotels/names?q=${encodedQuery}`, { signal: controller.signal }).then((res) => res.json()),
+        ]);
+        if (controller.signal.aborted) return;
+        const destinations = placesResult.status === "fulfilled" && placesResult.value?.success
+          ? (placesResult.value.data?.destinations || []).map((item) => ({ ...item, type: "destination" }))
+          : [];
+        const hotels = hotelsResult.status === "fulfilled" && hotelsResult.value?.success
+          ? (hotelsResult.value.data?.hotels || []).map((item) => ({ ...item, type: "hotel" }))
+          : [];
+        setSuggestions([...hotels, ...destinations]);
       } catch (e) { if (e.name !== "AbortError") setSuggestions([]); }
       finally { if (!controller.signal.aborted) setSearchingPlaces(false); }
     }, 250);
@@ -44,21 +53,22 @@ export default function HeroSearch() {
 
   const submit = (e) => {
     e.preventDefault();
-    if (!place?.placeId) { setError("Choose a destination from the suggestions."); return; }
+    if (!place?.placeId && !place?.hotelId) { setError("Choose a hotel or destination from the suggestions."); return; }
     if (!checkIn || !checkOut || checkOut <= checkIn) { setError("Choose a check-out date after check-in."); return; }
     setError(""); setBusy(true);
-    const params = new URLSearchParams({ placeId: place.placeId, destination: place.name, checkIn, checkOut, adults: String(adults), roomCount: String(rooms) });
+    const params = new URLSearchParams({ ...(place.type === "hotel" ? { hotelId: place.hotelId, hotelName: place.name } : { placeId: place.placeId, destination: place.name }), checkIn, checkOut, adults: String(adults), roomCount: String(rooms) });
     router.push(`/hotels?${params.toString()}`);
   };
 
   return <form ref={rootRef} onSubmit={submit} className="relative rounded-2xl border border-white/70 bg-white p-3 shadow-[0_16px_50px_rgba(20,35,28,.16)] md:p-4">
     <div className="grid gap-2 md:grid-cols-[1.55fr_1fr_1fr_1.15fr_auto] md:items-stretch">
       <div className="relative">
-        <label htmlFor="destination" className="mb-1 block px-3 text-[11px] font-semibold uppercase tracking-[.1em] text-text-secondary">Destination</label>
+        <label htmlFor="destination" className="mb-1 block px-3 text-[11px] font-semibold uppercase tracking-[.1em] text-text-secondary">Destination or hotel</label>
         <input id="destination" role="combobox" aria-controls="destination-suggestions" autoComplete="off" value={query} onFocus={() => setPicker("destination")} onChange={(e) => { setQuery(e.target.value); setPlace(null); }} placeholder="City, region, or property" aria-autocomplete="list" aria-expanded={picker === "destination" && suggestions.length > 0} className="h-12 w-full rounded-xl bg-surface-sand px-3 text-sm text-on-surface placeholder:text-text-secondary/80" />
-        {picker === "destination" && (suggestions.length > 0 || searchingPlaces) && <ul id="destination-suggestions" role="listbox" className="absolute left-0 right-0 top-[74px] z-40 max-h-64 overflow-auto rounded-xl border border-border-muted bg-white p-1 shadow-xl">
+        {picker === "destination" && (suggestions.length > 0 || searchingPlaces || query.trim().length >= 2) && <ul id="destination-suggestions" role="listbox" className="absolute left-0 right-0 top-[74px] z-40 max-h-64 overflow-auto rounded-xl border border-border-muted bg-white p-1 shadow-xl">
           {searchingPlaces && <li className="px-3 py-3 text-sm text-text-secondary">Finding destinations…</li>}
-          {suggestions.map((option) => <li key={option.placeId} role="option" aria-selected={place?.placeId === option.placeId}><button type="button" onClick={() => { setPlace(option); setQuery(option.name); setSuggestions([]); setPicker(""); setError(""); }} className="flex min-h-12 w-full flex-col justify-center rounded-lg px-3 text-left hover:bg-surface-sand"><span className="text-sm font-medium text-on-surface">{option.name}</span>{option.address && <span className="line-clamp-1 text-xs text-text-secondary">{option.address}</span>}</button></li>)}
+          {!searchingPlaces && suggestions.length === 0 && <li className="px-3 py-3 text-sm text-text-secondary">No matching hotels or destinations found. Try another spelling.</li>}
+          {suggestions.map((option) => <li key={`${option.type}-${option.hotelId || option.placeId}`} role="option" aria-selected={place?.type === option.type && (option.type === "hotel" ? place?.hotelId === option.hotelId : place?.placeId === option.placeId)}><button type="button" onClick={() => { setPlace(option); setQuery(option.name); setSuggestions([]); setPicker(""); setError(""); }} className="flex min-h-12 w-full flex-col justify-center rounded-lg px-3 text-left hover:bg-surface-sand"><span className="flex items-center gap-2 text-sm font-medium text-on-surface"><span className="material-symbols-outlined text-base text-primary">{option.type === "hotel" ? "hotel" : "location_on"}</span>{option.name}<span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-text-secondary">{option.type === "hotel" ? "Hotel" : "Area"}</span></span>{[option.address, option.city].filter(Boolean).join(" · ") && <span className="line-clamp-1 pl-6 text-xs text-text-secondary">{[option.address, option.city].filter(Boolean).join(" · ")}</span>}</button></li>)}
         </ul>}
       </div>
       <div><label htmlFor="checkin" className="mb-1 block px-3 text-[11px] font-semibold uppercase tracking-[.1em] text-text-secondary">Check-in</label><input id="checkin" type="date" min={dateAfter(0)} value={checkIn} onChange={(e) => { setCheckIn(e.target.value); if (checkOut && e.target.value >= checkOut) setCheckOut(""); setError(""); }} className="h-12 w-full rounded-xl bg-surface-sand px-3 text-sm text-on-surface" /></div>

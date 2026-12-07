@@ -127,7 +127,9 @@ async function fetchSearchHotels(search) {
   const key = JSON.stringify(search);
 
   const body = {
-    placeId: search.placeId,
+    ...(Array.isArray(search.hotelIds) && search.hotelIds.length
+      ? { hotelIds: search.hotelIds, includeHotelData: true }
+      : { placeId: search.placeId }),
     checkin: search.checkIn,
     checkout: search.checkOut,
     currency: SEARCH_CURRENCY,

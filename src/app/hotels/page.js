@@ -38,8 +38,10 @@ export default function HotelsSearchPage() {
     async function initialize() {
       const params = new URLSearchParams(window.location.search);
       const providedId = params.get("placeId");
+      const requestedHotelId = params.get("hotelId");
+      const requestedHotelName = (params.get("hotelName") || "").trim();
       const requestedName = (params.get("destination") || "").trim();
-      const destination = requestedName || "Selected destination";
+      const destination = requestedHotelName || requestedName || "Selected destination";
       const checkIn = params.get("checkIn") || localDateAfter(1);
       const checkOut = params.get("checkOut") || localDateAfter(2);
       const adults = Math.max(1, Math.min(24, Number(params.get("adults")) || 2));
@@ -49,7 +51,7 @@ export default function HotelsSearchPage() {
         children: [],
       }));
 
-      if (!providedId && !requestedName) {
+      if (!providedId && !requestedName && !requestedHotelId) {
         setQuery({ invalid: true });
         return;
       }
@@ -59,7 +61,7 @@ export default function HotelsSearchPage() {
       }
 
       let placeId = providedId;
-      if (!placeId) {
+      if (!placeId && !requestedHotelId) {
         setQuery({ destination, resolving: true });
         try {
           const response = await fetch(`/api/hotels/destinations?q=${encodeURIComponent(requestedName)}`, { signal: controller.signal });
@@ -77,7 +79,7 @@ export default function HotelsSearchPage() {
 
       if (!controller.signal.aborted) {
         setQuery({
-          placeId,
+          ...(requestedHotelId ? { hotelId: requestedHotelId, hotelName: requestedHotelName || requestedHotelId } : { placeId }),
           destination,
           checkIn,
           checkOut,
@@ -90,8 +92,9 @@ export default function HotelsSearchPage() {
     return () => controller.abort();
   }, []);
 
-  const body = useMemo(() => query?.placeId ? {
+  const body = useMemo(() => query?.placeId || query?.hotelId ? {
     ...query,
+    ...(query.hotelId ? { hotelIds: [query.hotelId] } : {}),
     page,
     limit: 20,
     sort,
@@ -132,13 +135,14 @@ export default function HotelsSearchPage() {
     return () => controller.abort();
   }, [body, retry]);
 
-  const staySearch = query?.placeId ? {
-    placeId: query.placeId,
+  const staySearch = query?.placeId || query?.hotelId ? {
+    ...(query.hotelId ? { hotelId: query.hotelId, hotelName: query.hotelName } : { placeId: query.placeId }),
     destination: query.destination,
     checkIn: query.checkIn,
     checkOut: query.checkOut,
     adults: String(query.rooms.reduce((n, room) => n + room.adults, 0)),
     roomCount: String(query.rooms.length),
+    rooms: String(query.rooms.length),
   } : {};
 
   return <div className="flex min-h-[70vh] flex-col">
@@ -162,7 +166,7 @@ export default function HotelsSearchPage() {
       {query?.invalid && <div className="mx-auto max-w-xl rounded-2xl border border-border-muted bg-white p-8 text-center"><span className="material-symbols-outlined text-4xl text-primary">travel_explore</span><h1 className="mt-3 font-serif text-3xl text-on-surface">Where would you like to go?</h1><p className="mt-2 text-sm text-text-secondary">Start a search to see live stays, available rates, and details for your dates.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Search destinations</Link></div>}
       {query?.resolving && <div role="status" className="mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-border-muted bg-white p-8 text-sm text-text-secondary"><span className="material-symbols-outlined animate-spin text-primary">progress_activity</span>Finding the exact LiteAPI destination for {query.destination}…</div>}
       {query?.error && <div role="alert" className="mx-auto max-w-xl rounded-2xl border border-amber-200 bg-white p-8 text-center"><h1 className="font-serif text-2xl text-on-surface">We couldn’t start that search</h1><p className="mt-2 text-sm text-text-secondary">{query.error}</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Choose another destination</Link></div>}
-      {body && <><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-primary">Stays in</p><h1 className="mt-1 font-serif text-3xl font-medium text-on-surface md:text-4xl">{query.destination}</h1><p className="mt-2 text-sm text-text-secondary">{meta ? `${meta.total} ${meta.total === 1 ? "stay" : "stays"} found` : "Checking live availability"}</p></div></div>
+      {body && <><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-primary">{query.hotelId ? "Hotel search" : "Stays in"}</p><h1 className="mt-1 font-serif text-3xl font-medium text-on-surface md:text-4xl">{query.destination}</h1><p className="mt-2 text-sm text-text-secondary">{meta ? `${meta.total} ${meta.total === 1 ? "stay" : "stays"} found` : "Checking live availability"}</p></div></div>
         {loading && <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[0,1,2,3,4,5].map((x) => <Skeleton key={x}/>)}</div>}
         {!loading && error && <div role="alert" className="rounded-2xl border border-red-200 bg-white p-8 text-center"><span className="material-symbols-outlined text-3xl text-red-700">wifi_off</span><h2 className="mt-3 font-serif text-2xl text-on-surface">We couldn’t load stays</h2><p className="mt-2 text-sm text-text-secondary">{error}</p><button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-5 min-h-11 rounded-full bg-primary px-5 text-sm font-semibold text-white">Try again</button></div>}
         {!loading && !error && hotels.length === 0 && <div className="rounded-2xl border border-border-muted bg-white p-10 text-center"><span className="material-symbols-outlined text-4xl text-primary">search_off</span><h2 className="mt-3 font-serif text-2xl text-on-surface">No available stays found</h2><p className="mt-2 text-sm text-text-secondary">Try different dates or another destination.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white">Change search</Link></div>}
