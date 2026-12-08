@@ -1,8 +1,10 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/context/UserContext";
+import AuthLayout, { AUTH_INPUT_CLASS } from "@/components/auth/AuthLayout";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -56,38 +58,47 @@ export default function SignupPage() {
   }
 
   return (
-    <main style={{ maxWidth: 400, margin: "70px auto", padding: 24 }}>
-      <h1>Create an account</h1>
-      <p>Register to book hotels and manage your reservations.</p>
-      <form onSubmit={handleSignup}>
-        <label htmlFor="full-name">Full name</label>
-        <input id="full-name" type="text" value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={100} autoComplete="name" style={inputStyle} />
-        <label htmlFor="email">Email address</label>
-        <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" style={inputStyle} />
-        <label htmlFor="password">Password</label>
-        <input id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" style={inputStyle} />
-        <label htmlFor="confirm-password">Confirm password</label>
-        <input id="confirm-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required autoComplete="new-password" style={inputStyle} />
-        {error && <p role="alert" style={{ color: "red" }}>{error}</p>}
-        {message && <p role="status" style={{ color: "#166534" }}>{message}</p>}
-        <button type="submit" disabled={loading} style={buttonStyle}>
-          {loading ? "Creating account..." : "Register"}
+    <AuthLayout
+      eyebrow="Staylane"
+      title="Make room for the journeys ahead."
+      text="Save stays and keep your travel details together."
+      image="https://images.unsplash.com/photo-1445019980597-93fa8acb246c?auto=format&fit=crop&w=1000&h=1300&q=80"
+      imageAlt="Rooftop terrace with folded towels overlooking mountains at sunrise"
+    >
+      <p className="text-xs font-semibold uppercase tracking-[.14em] text-primary">New here?</p>
+      <h2 className="mt-2 font-serif text-3xl text-on-surface">Create an account</h2>
+      <p className="mt-2 text-sm text-text-secondary">Register to book hotels and manage your reservations.</p>
+
+      <form onSubmit={handleSignup} className="mt-7 space-y-4">
+        <label className="block text-xs font-semibold text-on-surface">
+          Full name
+          <input type="text" value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={100} autoComplete="name" className={AUTH_INPUT_CLASS} />
+        </label>
+        <label className="block text-xs font-semibold text-on-surface">
+          Email address
+          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" className={AUTH_INPUT_CLASS} />
+        </label>
+        <label className="block text-xs font-semibold text-on-surface">
+          Password
+          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" className={AUTH_INPUT_CLASS} />
+        </label>
+        <label className="block text-xs font-semibold text-on-surface">
+          Confirm password
+          <input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required autoComplete="new-password" className={AUTH_INPUT_CLASS} />
+        </label>
+
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {message && <p role="status" className="rounded-xl bg-badge-green-subtle p-3 text-sm text-secondary">{message}</p>}
+
+        <button type="submit" disabled={loading} className="min-h-12 w-full rounded-full bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60">
+          {loading ? "Creating account…" : "Register"}
         </button>
       </form>
-      <p style={{ marginTop: 18 }}>
+
+      <p className="mt-8 text-sm text-text-secondary">
         Already have an account?{" "}
-        <a href="/login" style={{ color: "#2563eb", textDecoration: "none" }}>Login</a>
+        <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link>
       </p>
-    </main>
+    </AuthLayout>
   );
 }
-
-const inputStyle = {
-  display: "block", width: "100%", padding: 12, margin: "8px 0 18px",
-  backgroundColor: "#ffffff", color: "#000000", border: "1px solid #cccccc", borderRadius: 6,
-};
-const buttonStyle = {
-  padding: "12px 24px", backgroundColor: "#2563eb", color: "#ffffff",
-  border: "none", borderRadius: 6, cursor: "pointer",
-};
-

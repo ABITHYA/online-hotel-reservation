@@ -1,5 +1,10 @@
-// Two-panel layout shared by the sign-in and sign-up pages: a photo panel in
-// the brand green on the left (hidden on small screens) and the form on the right.
+// Two-panel layout shared by the sign-in, sign-up and password recovery pages:
+// a photo panel in the brand green on the left (hidden on small screens) and
+// the form on the right.
+
+// Text field style for the forms inside the layout.
+export const AUTH_INPUT_CLASS = "mt-2 h-12 w-full rounded-xl border border-border-muted bg-white px-3 text-sm font-normal text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
+
 export default function AuthLayout({ eyebrow, title, text, image, imageAlt = "", children }) {
   return (
     <main className="mx-auto flex min-h-[75vh] w-full max-w-6xl flex-1 items-center px-5 py-12 md:px-8">

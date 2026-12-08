@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "@/context/UserContext";
-import AuthLayout from "@/components/auth/AuthLayout";
+import AuthLayout, { AUTH_INPUT_CLASS } from "@/components/auth/AuthLayout";
 
 // Messages for the ?error= and ?password_reset= values that the auth
 // callback, confirm and reset-password pages send here.
@@ -77,7 +77,7 @@ function LoginForm() {
     }
   }
 
-  const input = "mt-2 h-12 w-full rounded-xl border border-border-muted bg-white px-3 text-sm font-normal text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
+  const input = AUTH_INPUT_CLASS;
 
   return (
     <AuthLayout
