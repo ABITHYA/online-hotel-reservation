@@ -15,6 +15,8 @@ const WRITABLE = new Set([
   "requires_confirmation",
   "confirmed_at",
   "expires_at",
+  "supplier_total",
+  "currency",
   "failure_code",
   "failure_message",
 ]);

@@ -53,7 +53,15 @@ export async function liteapiRequest({
 }) {
   const cfg = getLiteapiConfig();
   const base = service === "book" ? cfg.bookBaseUrl : cfg.baseUrl;
-  if (!base) throw new AppError("CONFIG_MISSING", "Hotel supplier is not configured", 500);
+  if (!base) {
+    console.error("[liteapi] configuration error", {
+      code: "CONFIG_MISSING",
+      missingEnvironmentVariables: ["LITEAPI_BOOK_BASE_URL"],
+      service,
+      mode: cfg.mode,
+    });
+    throw new AppError("CONFIG_MISSING", "Hotel supplier is not configured", 500);
+  }
 
   const url = buildUrl(base, path, query);
   const diagnosticRequest = diagnostics ? makeLiteapiDiagnosticRequest(url, cfg.apiKey) : null;

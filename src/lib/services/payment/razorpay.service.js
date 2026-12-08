@@ -5,6 +5,11 @@ import crypto from "node:crypto";
 import Razorpay from "razorpay";
 
 import { AppError } from "@/lib/utils/errors";
+import {
+  canCreatePaymentOrderForSupplierMode,
+  isRazorpayKeyAllowedForDeployment,
+} from "./credential-mode.mjs";
+import { getLiteapiConfig } from "@/lib/services/liteapi/config";
 
 import {
   getBookingByReferenceForUser,
@@ -39,13 +44,13 @@ function getRazorpay() {
     );
   }
 
-  if (
-    process.env.NODE_ENV !== "production" &&
-    !keyId.startsWith("rzp_test_")
-  ) {
+  if (!isRazorpayKeyAllowedForDeployment(keyId, {
+    nodeEnv: process.env.NODE_ENV,
+    vercelEnv: process.env.VERCEL_ENV,
+  })) {
     throw new AppError(
       "CONFIG_INVALID",
-      "Invalid Razorpay test configuration",
+      "Payment service credentials do not match this deployment mode",
       500
     );
   }
@@ -385,6 +390,18 @@ export async function createPaymentOrder({ user, reference }) {
       "UNSUPPORTED_CURRENCY",
       "Only INR payments are currently supported",
       400
+    );
+  }
+
+  // Do not accept customer payment in environments where the supplier booking
+  // workflow is intentionally disabled. This prevents a paid booking from
+  // reaching manual review solely because production booking is unsupported.
+  const supplierConfig = getLiteapiConfig();
+  if (!canCreatePaymentOrderForSupplierMode(supplierConfig.mode)) {
+    throw new AppError(
+      "SUPPLIER_BOOKING_UNAVAILABLE",
+      "Online booking is temporarily unavailable",
+      503
     );
   }
 

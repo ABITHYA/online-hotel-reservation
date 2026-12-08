@@ -1,49 +1,35 @@
 import "server-only";
 import { AppError } from "@/lib/utils/errors";
-
-const DEFAULT_BASE_URL = "https://api.liteapi.travel/v3.0";
-
-function cleanBase(value, name) {
-  if (!value) return null;
-  let url;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    throw new AppError("CONFIG_INVALID", `${name} is not a valid URL`, 500);
-  }
-  // Only ever talk to LiteAPI over HTTPS
-  if (url.protocol !== "https:" || !url.hostname.endsWith("liteapi.travel")) {
-    throw new AppError("CONFIG_INVALID", `${name} must be an https liteapi.travel URL`, 500);
-  }
-  return url.toString().replace(/\/+$/, "");
-}
+import { resolveLiteapiConfiguration } from "./configuration.mjs";
 
 export function getLiteapiConfig() {
-  const apiKey = process.env.LITEAPI_API_KEY?.trim();
-  const mode = (process.env.LITEAPI_MODE || "sandbox").trim().toLowerCase();
+  try {
+    return resolveLiteapiConfiguration(process.env, process.env.NODE_ENV);
+  } catch (error) {
+    const missingEnvironmentVariables = [];
+    if (!process.env.LITEAPI_API_KEY?.trim()) missingEnvironmentVariables.push("LITEAPI_API_KEY");
+    const isProductionDeployment = process.env.VERCEL_ENV
+      ? process.env.VERCEL_ENV === "production"
+      : process.env.NODE_ENV === "production";
+    if (isProductionDeployment && !process.env.LITEAPI_MODE?.trim()) {
+      missingEnvironmentVariables.push("LITEAPI_MODE");
+    }
 
-  if (!apiKey) {
-    throw new AppError("CONFIG_MISSING", "Hotel supplier is not configured", 500);
-  }
-  if (mode !== "sandbox" && mode !== "production") {
-    throw new AppError("CONFIG_INVALID", "LITEAPI_MODE must be sandbox or production", 500);
-  }
-  // Guard against accidentally using a live key during development
-  if (mode === "sandbox" && !apiKey.startsWith("sand_")) {
+    // Emit useful deployment diagnostics without logging keys, URLs, or values.
+    console.error("[liteapi] configuration error", {
+      code: error?.code || "CONFIG_INVALID",
+      missingEnvironmentVariables,
+      apiKeyPresent: Boolean(process.env.LITEAPI_API_KEY?.trim()),
+      modeConfigured: Boolean(process.env.LITEAPI_MODE?.trim()),
+      baseUrlConfigured: Boolean(process.env.LITEAPI_BASE_URL?.trim()),
+      bookingBaseUrlConfigured: Boolean(process.env.LITEAPI_BOOK_BASE_URL?.trim()),
+      productionDeployment: isProductionDeployment,
+    });
+
     throw new AppError(
-      "CONFIG_INVALID",
-      "LITEAPI_MODE is sandbox but the key does not look like a sandbox key",
+      error?.code || "CONFIG_INVALID",
+      error?.message || "Hotel supplier configuration is invalid",
       500
     );
   }
-  if (mode === "production" && process.env.NODE_ENV !== "production") {
-    throw new AppError("CONFIG_INVALID", "Production supplier mode is blocked outside production", 500);
-  }
-
-  return {
-    apiKey,
-    mode,
-    baseUrl: cleanBase(process.env.LITEAPI_BASE_URL, "LITEAPI_BASE_URL") ?? DEFAULT_BASE_URL,
-    bookBaseUrl: cleanBase(process.env.LITEAPI_BOOK_BASE_URL, "LITEAPI_BOOK_BASE_URL"),
-  };
 }

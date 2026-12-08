@@ -1,13 +1,26 @@
 // Pure functions: no network and no secrets.
 // Compares a previously shown offer with fresh supplier offers using documented, customer-visible fields only.
+import { normalizeCurrency, toMinorUnits } from "../../pricing/money.mjs";
 
-const cents = (m) => (m ? Math.round(m.amount * 100) : null);
+const minorUnits = (m) => (m ? toMinorUnits(m.amount, m.currency) : null);
 
 function moneyEq(a, b) {
   if (!a && !b) return true;
   if (!a || !b) return false;
-  return a.currency === b.currency && cents(a) === cents(b);
+  const currencyA = normalizeCurrency(a.currency);
+  const currencyB = normalizeCurrency(b.currency);
+  const amountA = minorUnits(a);
+  const amountB = minorUnits(b);
+  return currencyA !== null && currencyA === currencyB && amountA !== null && amountA === amountB;
 }
+
+const policyKey = (policies) => JSON.stringify((policies ?? []).map((p) => [
+  p.cancelTime ?? null,
+  normalizeCurrency(p.currency),
+  p.amount === null || p.amount === undefined ? null : String(toMinorUnits(p.amount, p.currency)),
+  p.type ?? null,
+  p.timezone ?? null,
+]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
 
 // Reduces a normalized offer (from rates.js) to the fields that identify it and its terms
 export function toSnapshot(offer) {
@@ -53,13 +66,7 @@ const productKey = (s) =>
     s.payment.schedule,
   ]);
 
-const deadlineKey = (s) =>
-  JSON.stringify(s.rooms.map((r) => r.policies.map((p) => [p.cancelTime, p.type, p.timezone])));
-
-const amountKey = (s) =>
-  JSON.stringify(
-    s.rooms.map((r) => r.policies.map((p) => [p.amount === null ? null : Math.round(p.amount * 100), p.currency]))
-  );
+const cancellationKey = (s) => JSON.stringify(s.rooms.map((r) => [r.refundableTag ?? null, policyKey(r.policies)]));
 
 function differences(expected, candidate) {
   const changes = [];
@@ -70,20 +77,24 @@ function differences(expected, candidate) {
   if (!moneyEq(expected.price.taxesPayableAtHotel, candidate.price.taxesPayableAtHotel)) {
     changes.push("taxesPayableAtHotel");
   }
-  if (deadlineKey(expected) !== deadlineKey(candidate)) changes.push("cancellationDeadline");
-  if (amountKey(expected) !== amountKey(candidate)) changes.push("cancellationAmount");
+  if (cancellationKey(expected) !== cancellationKey(candidate)) changes.push("cancellationPolicy");
   return changes;
 }
 
 function priceDifference(expected, fresh) {
   const a = expected.price.supplierTotal;
   const b = fresh.price.supplierTotal;
-  if (!a || !b || a.currency !== b.currency) return null;
-  const amount = Math.round((b.amount - a.amount) * 100) / 100;
+  if (!a || !b || normalizeCurrency(a.currency) !== normalizeCurrency(b.currency)) return null;
+  const amountA = minorUnits(a);
+  const amountB = minorUnits(b);
+  if (amountA === null || amountB === null) return null;
+  const currency = normalizeCurrency(a.currency);
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  const amount = Number(amountB - amountA) / (10 ** digits);
   return {
     amount,
-    percent: a.amount ? Math.round((amount / a.amount) * 10000) / 100 : null,
-    currency: a.currency,
+    percent: amountA !== 0n ? Math.round((Number(amountB - amountA) / Number(amountA)) * 10000) / 100 : null,
+    currency,
   };
 }
 
@@ -93,7 +104,7 @@ function priceDifference(expected, fresh) {
  */
 export function classifyOffer(expected, freshOffers) {
   const wanted = productKey(expected);
-  const wantedCents = cents(expected.price.supplierTotal) ?? 0;
+  const wantedMinor = minorUnits(expected.price.supplierTotal) ?? 0n;
 
   const candidates = [];
   for (const offer of freshOffers) {
@@ -103,7 +114,7 @@ export function classifyOffer(expected, freshOffers) {
       offer,
       snapshot,
       changes: differences(expected, snapshot),
-      gap: Math.abs((cents(snapshot.price.supplierTotal) ?? 0) - wantedCents),
+      gap: absBigInt((minorUnits(snapshot.price.supplierTotal) ?? 0n) - wantedMinor),
     });
   }
 
@@ -112,7 +123,7 @@ export function classifyOffer(expected, freshOffers) {
   }
 
   // Fewest differences first, then the closest price; the sort is stable, so true duplicates keep their order
-  candidates.sort((a, b) => a.changes.length - b.changes.length || a.gap - b.gap);
+  candidates.sort((a, b) => a.changes.length - b.changes.length || compareBigInt(a.gap, b.gap));
   const best = candidates[0];
 
   if (best.changes.length === 0) {
@@ -125,3 +136,6 @@ export function classifyOffer(expected, freshOffers) {
     priceDifference: priceDifference(expected, best.snapshot),
   };
 }
+
+function absBigInt(value) { return value < 0n ? -value : value; }
+function compareBigInt(a, b) { return a < b ? -1 : a > b ? 1 : 0; }

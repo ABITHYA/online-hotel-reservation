@@ -3,9 +3,9 @@ import "server-only";
 
 import { liteapiRequest } from "./client";
 import { AppError } from "@/lib/utils/errors";
-import { extractPrebookTerms, PREBOOK_PATHS, readPath } from "./prebook-terms.mjs";
+import { comparePrebookTerms, extractPrebookTerms, PREBOOK_PATHS, readPath } from "./prebook-terms.mjs";
 
-export { PREBOOK_PATHS, readPath };
+export { comparePrebookTerms, extractPrebookTerms, PREBOOK_PATHS, readPath };
 
 const DROP_KEY = /^(secretKey|transactionId)$|secret|password/i;
 
@@ -119,31 +119,6 @@ export function normalizePrebookResponse(raw, paths = PREBOOK_PATHS) {
 }
 
 // Compares supplier price, if configured, with the validated snapshot
-export function comparePrebookTerms(snapshot, terms) {
-  if (
-    !terms ||
-    !Number.isFinite(terms.total) ||
-    terms.total <= 0 ||
-    typeof terms.currency !== "string" ||
-    !/^[A-Z]{3}$/.test(terms.currency)
-  ) {
-    return { verified: false, changes: [] };
-  }
-
-  const expected = snapshot.price.supplierTotal;
-  const changes = [];
-
-  if (terms.currency && terms.currency !== expected.currency) {
-    changes.push("currency");
-  }
-
-  if (Math.round(terms.total * 100) !== Math.round(expected.amount * 100)) {
-    changes.push("price");
-  }
-
-  return { verified: true, changes };
-}
-
 // POST /rates/prebook with { offerId, usePaymentSdk }
 export async function prebookOffer({ offerId, usePaymentSdk }) {
   const timeoutMs = Number(process.env.LITEAPI_PREBOOK_TIMEOUT_MS) || 30000;

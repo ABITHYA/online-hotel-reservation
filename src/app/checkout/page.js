@@ -102,6 +102,7 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
   const [prebookResult, setPrebookResult] = useState(null);
   const [prebookError, setPrebookError] = useState("");
   const [changedOffer, setChangedOffer] = useState(null);
+  const [pendingPrebook, setPendingPrebook] = useState(null);
   const [missingFields, setMissingFields] = useState([]);
   const clearMissing = (id) => setMissingFields((current) => current.filter((item) => item !== id));
   const invalidRing = (id) => (missingFields.includes(id) ? " ring-2 ring-red-500" : "");
@@ -111,6 +112,7 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
   const [bookingResult, setBookingResult] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
   const flowLock = useRef(false);
+  const availabilityCheckLock = useRef(false);
   const paymentOutcomeUnknown = useRef(false);
   const verificationStarted = useRef(false);
 
@@ -250,8 +252,9 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
     }
   };
 
-  const handlePrebook = async (event) => {
+  const handlePrebook = async (event, { acceptUpdatedOffer = false } = {}) => {
     event.preventDefault();
+    if (availabilityCheckLock.current) return;
 
     if (!hotelId || !offerToken) {
       setPrebookError("Booking information is missing. Please select a room again.");
@@ -272,15 +275,22 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
     }
 
     try {
+      availabilityCheckLock.current = true;
       setPrebooking(true);
       setPrebookError("");
       setPrebookResult(null);
 
-      // Prebook only accepts a revalidated token, so recheck the offer with the
-      // supplier first. A changed price needs the guest's explicit acceptance.
-      let holdToken = changedOffer?.offerToken;
-      const acceptChange = Boolean(holdToken);
-      if (!holdToken) {
+      // A retry after a lost/failed response reuses the exact signed token. The
+      // backend's user+token claim prevents a second supplier prebook.
+      let holdToken = pendingPrebook?.offerToken ?? null;
+      let acceptChange = pendingPrebook?.acceptChange === true;
+      if (!holdToken && acceptUpdatedOffer) {
+        if (!changedOffer?.offerToken) throw new Error("Please check availability again before accepting the updated offer.");
+        holdToken = changedOffer.offerToken;
+        acceptChange = true;
+      }
+      if (!holdToken && !acceptUpdatedOffer) {
+        setChangedOffer(null);
         const validateResponse = await fetch("/api/offers/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -292,11 +302,14 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
         }
         if (validation.requiresConfirmation) {
           setChangedOffer(validation.offer);
-          setPrebookError("The price or terms for this room changed since you selected it. Press Check availability again to accept the updated offer, or go back and choose another room.");
+          setPrebookError("The selected offer changed. Review the updated price and terms below, then explicitly accept them to continue.");
           return;
         }
         holdToken = validation.offer.offerToken;
       }
+
+      const attempt = { offerToken: holdToken, acceptChange };
+      setPendingPrebook(attempt);
 
       const response = await fetch("/api/bookings/prebook", {
         method: "POST",
@@ -314,6 +327,7 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
       }
       setPrebookResult(data.prebook);
       setChangedOffer(null);
+      setPendingPrebook(null);
       // Room 1's guest defaults to the person booking; other rooms start empty.
       setRoomGuests(data.prebook.rooms.map((_, index) => (index === 0
         ? { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() }
@@ -328,12 +342,12 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
         setFlowState("idle");
       }
     } catch (error) {
-      setChangedOffer(null);
       setPrebookError(
         error.message ||
-        "Pre-booking failed. Please sign in and try again."
+        "Availability could not be confirmed. Retry this same request or return to the hotel to choose another room."
       );
     } finally {
+      availabilityCheckLock.current = false;
       setPrebooking(false);
     }
   };
@@ -752,6 +766,35 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
 
           {/* Booking action */}
           <div className="flex flex-col gap-3">
+            {changedOffer && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
+                <p className="font-semibold">The supplier updated this offer. Review before continuing.</p>
+                {changedOffer.previous?.supplierTotal && changedOffer.offer?.price?.supplierTotal && (
+                  <div className="mt-2 grid grid-cols-2 gap-3 text-xs">
+                    <div><span className="block text-amber-800">Previously shown</span><strong>{formatMoney(customerPrice(changedOffer.previous.supplierTotal)?.total, changedOffer.previous.supplierTotal.currency)}</strong></div>
+                    <div><span className="block text-amber-800">Current offer</span><strong>{formatMoney(customerPrice(changedOffer.offer.price.supplierTotal)?.total, changedOffer.offer.price.supplierTotal.currency)}</strong></div>
+                  </div>
+                )}
+                {changedOffer.changes?.length > 0 && (
+                  <ul className="mt-2 list-disc pl-5 text-xs">
+                    {changedOffer.changes.map((change) => (
+                      <li key={change}>{change === "price" ? "Price changed" : change === "suggestedSellingPrice" ? "Displayed rate changed" : change === "taxesPayableAtHotel" ? "Taxes payable at the hotel changed" : change === "cancellationPolicy" ? "Cancellation policy changed" : change}</li>
+                    ))}
+                  </ul>
+                )}
+                {(changedOffer.offer?.rooms ?? []).map((room, index) => (
+                  <div key={`${room.occupancyNumber ?? index}-${index}`} className="mt-2 text-xs">
+                    <span className="font-semibold">{room.name || `Room ${index + 1}`}</span>
+                    {room.boardName && <span> · {room.boardName}</span>}
+                    <span className="block">{room.cancellation?.refundableTag === "RFN" ? "Refundable" : room.cancellation?.refundableTag === "NRFN" ? "Non-refundable" : "Cancellation terms"}</span>
+                    {(room.cancellation?.policies ?? []).map((policy, policyIndex) => (
+                      <span key={policyIndex} className="block">{policy.cancelTime ? `Free cancellation until ${policy.cancelTime}` : "Cancellation terms apply"}{policy.amount !== null && policy.amount !== undefined ? `; penalty ${formatMoney(policy.amount, policy.currency)}` : ""}</span>
+                    ))}
+                  </div>
+                ))}
+                <p className="mt-2 text-xs">The current offer will not be reserved until you choose to accept it.</p>
+              </div>
+            )}
             <button
               type="button"
               onClick={prebookResult ? handleCheckout : handlePrebook}
@@ -765,8 +808,26 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
                 : flowState === "payment_status_unknown" ? "Payment status pending"
                 : prebookResult?.requiresConfirmation ? "Accept new terms and continue to payment"
                 : prebookResult ? "Continue to secure payment"
+                : pendingPrebook ? "Retry same availability check"
+                : changedOffer ? "Check availability again"
                 : "Check availability"}
             </button>
+
+            {changedOffer && !prebookResult && (
+              <>
+              {changedOffer.offer?.price?.supplierTotal?.currency?.toUpperCase() !== "INR" && (
+                <p role="alert" className="text-xs text-red-600 text-center">This updated offer uses a currency the current payment flow cannot charge. Please choose another room.</p>
+              )}
+              <button
+                type="button"
+                onClick={(event) => handlePrebook(event, { acceptUpdatedOffer: true })}
+                disabled={prebooking || Boolean(pendingPrebook) || nights <= 0 || changedOffer.offer?.price?.supplierTotal?.currency?.toUpperCase() !== "INR"}
+                className="w-full min-h-12 rounded-2xl border border-primary px-4 py-3 font-semibold text-sm text-primary hover:bg-surface-sand disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {prebooking && !pendingPrebook ? "Preparing updated offer..." : "Accept updated offer and continue"}
+              </button>
+              </>
+            )}
 
             {prebookError && (
               <p role="alert" className="text-xs text-red-600 text-center">
@@ -793,13 +854,17 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
                   <ul className="mt-2 list-disc pl-4">
                     {prebookResult.changes.map((change, index) => (
                       <li key={index}>
-                        {typeof change === "string"
-                          ? change
-                          : change.message || JSON.stringify(change)}
+                        {change === "price" ? "The supplier's final price differs from the latest rate." : change === "currency" ? "The supplier returned a different currency." : change === "cancellationPolicy" ? "The supplier's final cancellation policy differs from the latest rate." : typeof change === "string" ? change : change.message || JSON.stringify(change)}
                       </li>
                     ))}
                   </ul>
                 )}
+                {prebookResult.requiresConfirmation && prebookResult.previousPrice && prebookResult.price?.supplierTotal && (
+                  <p className="mt-2">Latest rate: {formatMoney(customerPrice(prebookResult.previousPrice)?.total, prebookResult.previousPrice.currency)} · Supplier prebook: {formatMoney(customerPrice(prebookResult.price.supplierTotal)?.total, prebookResult.price.supplierTotal.currency)}</p>
+                )}
+                {prebookResult.cancellationTerms?.map((room, index) => (
+                  <p key={index} className="mt-1">{room.name || `Room ${index + 1}`}: {room.refundableTag === "RFN" ? "Refundable" : room.refundableTag === "NRFN" ? "Non-refundable" : "Cancellation terms"}{room.policies?.map((policy) => ` · ${policy.cancelTime ? `until ${policy.cancelTime}` : "penalty applies"}${policy.amount !== null ? ` (${formatMoney(policy.amount, policy.currency)})` : ""}`).join("")}</p>
+                ))}
                 <p className="mt-2">This is a temporary hold. It is not confirmed until payment and supplier confirmation complete.</p>
               </div>
             )}

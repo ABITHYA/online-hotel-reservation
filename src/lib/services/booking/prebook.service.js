@@ -8,7 +8,8 @@ import { LITEAPI_PREBOOK_USE_PAYMENT_SDK } from "@/lib/services/booking/payment-
 import {
   prebookOffer,
   checkValidatedToken,
-  comparePrebookTerms
+  comparePrebookTerms,
+  extractPrebookTerms,
 } from "@/lib/services/liteapi/prebook";
 import {
   claimPrebook,
@@ -28,12 +29,17 @@ const isPast = (ts) => Boolean(ts) && new Date(ts).getTime() <= Date.now();
 // What the browser may see: never supplier IDs, encrypted values or raw responses
 export function toPublicPrebook(row) {
   const snap = row.snapshot ?? {};
+  const finalTerms = extractPrebookTerms(row.supplier_response);
+  const supplierTotal = finalTerms
+    ? { amount: finalTerms.total, currency: finalTerms.currency }
+    : snap.price?.supplierTotal ?? null;
 
   return {
     id: row.id,
     status: row.status,
     requiresConfirmation: row.status === "needs_confirmation",
     changes: Array.isArray(row.changes) ? row.changes : [],
+    previousPrice: snap.price?.supplierTotal ?? null,
     expiresAt: row.expires_at,
     hotelId: row.hotel_supplier_id,
     stay: row.stay,
@@ -46,7 +52,8 @@ export function toPublicPrebook(row) {
       refundableTag: r.refundableTag,
       cancellationPolicies: r.policies
     })),
-    price: snap.price ?? null,
+    price: snap.price ? { ...snap.price, supplierTotal } : null,
+    cancellationTerms: finalTerms?.rooms ?? null,
     createdAt: row.created_at
   };
 }
@@ -207,8 +214,10 @@ export async function createPrebook({ user, offerToken, acceptChange }) {
         supplier_response: result.sanitized,
         changes: verification.changes,
         requires_confirmation: needsConfirmation,
+        supplier_total: result.terms.total,
+        currency: result.terms.currency,
 
-        confirmed_at: payload.confirmRequired
+        confirmed_at: payload.confirmRequired && !needsConfirmation
           ? new Date().toISOString()
           : null,
 
