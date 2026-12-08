@@ -159,7 +159,7 @@ export default function SignUpPage() {
             <div className="text-center text-xs text-text-secondary">
               Already have an account?{" "}
               <Link href="/auth/login" className="text-primary font-semibold hover:underline">
-                Sign in
+                Log in
               </Link>
             </div>
           </div>

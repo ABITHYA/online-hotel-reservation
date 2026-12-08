@@ -1,17 +1,28 @@
-import { requireAdmin } from "@/lib/auth/session";
-import { listPendingReviews, moderatePendingReview } from "@/lib/db/reviews.repo";
+﻿import { requireAdmin } from "@/lib/auth/session";
+import { listAdminReviews, moderatePendingReview } from "@/lib/db/reviews.repo";
 import { isUuid, mapAdminReviews } from "@/lib/services/reviews/reviews-data.mjs";
 import { assertSameOrigin, parseJson } from "@/lib/security/request";
 import { AppError } from "@/lib/utils/errors";
 import { ok, fail } from "@/lib/utils/response";
+import { parseAdminPagination } from "@/lib/services/admin/admin-data.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
   try {
     await requireAdmin();
-    const rows = await listPendingReviews();
-    return ok({ reviews: mapAdminReviews(rows) });
+    const search = new URL(request.url).searchParams;
+    const status = search.get("status") || "pending";
+    if (!new Set(["pending", "published", "rejected", "all"]).has(status)) {
+      throw new AppError("VALIDATION_ERROR", "Invalid review status filter", 400);
+    }
+    const pagination = parseAdminPagination(search);
+    const result = await listAdminReviews({ ...pagination, status });
+    return ok({
+      reviews: mapAdminReviews(result.rows),
+      pagination: { page: pagination.page, limit: pagination.limit, total: result.total },
+      status,
+    });
   } catch (error) {
     return fail(error);
   }

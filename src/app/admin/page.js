@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 async function loadDashboard() {
   const response = await fetch("/api/admin/dashboard", { credentials: "same-origin", cache: "no-store" });
@@ -60,21 +61,29 @@ export default function AdminDashboardPage() {
       {state === "ready" && data && (
         <>
           <section aria-label="Platform counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Metric label="Users" value={data.counts.users} />
+            <Metric label="Customers" value={data.counts.customers} />
             <Metric label="Hotels" value={data.counts.hotels} />
             <Metric label="Bookings" value={data.counts.bookings} />
-            <Metric label="Awaiting payment" value={data.counts.awaitingPayment} />
-            <Metric label="Supplier confirmation in progress" value={data.counts.confirming} />
+            <Metric label="Pending bookings" value={data.counts.pendingBookings} />
+            <Metric label="Confirmed bookings" value={data.counts.confirmedBookings} />
+            <Metric label="Cancelled bookings" value={data.counts.cancelledBookings} />
+            <Metric label="Completed stays" value={data.counts.completedBookings} />
             <Metric label="Pending reviews" value={data.reviewsAvailable ? data.counts.pendingReviews : "Migration required"} />
+            <Metric label="Open complaints" value={data.supportCounts?.available ? data.supportCounts.openComplaints : "Migration required"} />
+            <Metric label="Unresolved complaints" value={data.supportCounts?.available ? data.supportCounts.unresolvedComplaints : "Migration required"} />
+            <Metric label="Pending refund requests" value={data.supportCounts?.available ? data.supportCounts.pendingRefundRequests : "Migration required"} />
+            <Metric label="Processing refunds" value={data.supportCounts?.available ? data.supportCounts.processingRefunds : "Migration required"} />
+            <Metric label="Completed refunds" value={data.supportCounts?.available ? data.supportCounts.completedRefunds : "Migration required"} />
           </section>
           {!data.reviewsAvailable && <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Review counts are unavailable until the Phase 14 reviews migration is applied.</p>}
+          {data.supportCounts?.available === false && <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Support and refund counts are unavailable until the Phase 16 migration is applied.</p>}
           <section className="mt-8 rounded-2xl border border-border-muted/60 bg-surface-card p-5 shadow-sm sm:p-6">
             <h2 className="font-serif text-xl font-semibold text-on-surface">Recent bookings</h2>
             {data.recentBookings.length === 0 ? <p className="mt-4 text-sm text-text-secondary">No bookings yet.</p> : (
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[620px] text-left text-sm">
-                  <thead className="text-xs uppercase text-text-secondary"><tr><th className="py-2 pr-4">Reference</th><th className="py-2 pr-4">Hotel</th><th className="py-2 pr-4">Dates</th><th className="py-2 pr-4">Booking</th><th className="py-2">Payment</th></tr></thead>
-                  <tbody>{data.recentBookings.map((booking) => <tr key={booking.id} className="border-t border-border-muted/50"><td className="py-3 pr-4 font-medium">{booking.reference}</td><td className="py-3 pr-4">{booking.hotelName}</td><td className="py-3 pr-4">{booking.checkIn || "—"} – {booking.checkOut || "—"}</td><td className="py-3 pr-4">{booking.bookingStatus}</td><td className="py-3">{booking.paymentStatus}</td></tr>)}</tbody>
+                  <thead className="text-xs uppercase text-text-secondary"><tr><th className="py-2 pr-4">Reference</th><th className="py-2 pr-4">Customer</th><th className="py-2 pr-4">Hotel / room</th><th className="py-2 pr-4">Dates</th><th className="py-2 pr-4">Amount</th><th className="py-2 pr-4">Booking</th><th className="py-2">Payment</th></tr></thead>
+                  <tbody>{data.recentBookings.map((booking) => <tr key={booking.id} className="border-t border-border-muted/50"><td className="py-3 pr-4 font-medium"><Link href={`/admin/bookings/${encodeURIComponent(booking.id)}`} className="text-primary hover:underline">{booking.reference}</Link></td><td className="py-3 pr-4">{booking.customerName}</td><td className="py-3 pr-4">{booking.hotelName}<span className="block text-xs text-text-secondary">{booking.roomName}</span></td><td className="py-3 pr-4">{booking.checkIn || "—"} – {booking.checkOut || "—"}</td><td className="py-3 pr-4">{booking.currency} {booking.amount?.toLocaleString("en-IN") ?? "—"}</td><td className="py-3 pr-4">{booking.bookingStatus}</td><td className="py-3">{booking.paymentStatus}</td></tr>)}</tbody>
                 </table>
               </div>
             )}

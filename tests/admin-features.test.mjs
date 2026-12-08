@@ -43,13 +43,13 @@ test("admin user mapping contains only intended profile display fields", () => {
     created_at: "2026-12-03T10:00:00Z",
   });
   assert.deepEqual(mapped, {
+    id: "private-user-id",
     fullName: "Example User",
     email: "user@example.test",
     role: "customer",
     createdAt: "2026-12-03T10:00:00Z",
   });
   assert.equal(Object.hasOwn(mapped, "phone"), false);
-  assert.equal(Object.hasOwn(mapped, "id"), false);
 });
 
 test("admin booking mapping uses verified display fields and omits holder and supplier data", () => {
@@ -74,6 +74,9 @@ test("admin booking mapping uses verified display fields and omits holder and su
     reference: "SL-123",
     hotelName: "Harbor House",
     customerName: "Example User",
+    roomName: "Room details unavailable",
+    amount: null,
+    currency: null,
     checkIn: "2026-12-10",
     checkOut: "2026-12-12",
     adults: 2,
