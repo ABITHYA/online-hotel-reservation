@@ -1,77 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  --background: #FAF8F5;
-  --foreground: #1d1b19;
+  --background: #f8f6f0;
+  --foreground: #252824;
+  --forest: #183d32;
+  --forest-hover: #123229;
+  --ivory: #f8f6f0;
+  --champagne: #e9e0d0;
+  --gold: #b69a65;
+  --muted: #5a6b62;
+  --success: #2d6a4f;
+  --error: #c0392b;
+  --border: #dedcd4;
 }
 
 @theme inline {
-  --color-primary: #9f3c16;
-  --color-primary-hover: #A94522;
-  --color-primary-subtle: #FBF0EB;
-  --color-primary-container: #bf542c;
+  --color-primary: var(--forest);
+  --color-primary-hover: var(--forest-hover);
+  --color-primary-subtle: #eaf0ec;
+  --color-primary-container: #dce8e1;
   --color-on-primary: #ffffff;
-
-  --color-secondary: #2a6a48;
-  --color-secondary-container: #aceec4;
-  --color-on-secondary-container: #2f6e4c;
-  --color-secondary-fixed: #aff1c6;
-  --color-on-secondary-fixed: #002111;
-
-  --color-tertiary: #8d4b00;
-  --color-tertiary-container: #b15f00;
-
-  --color-surface-base: #FAF8F5;
-  --color-surface-card: #FFFFFF;
-  --color-surface-sand: #F3EFEA;
-  --color-surface-oyster: #EAE5DE;
-  --color-surface-container: #f3ede9;
-  --color-surface-variant: #e7e1de;
-
-  --color-on-surface: #1d1b19;
-  --color-text-secondary: #4A4742;
-  --color-border-muted: #E4DFD7;
-
-  --color-badge-green-subtle: #EBF3EE;
-  --color-badge-amber-subtle: #FEF3C7;
-
-  --font-serif: "Noto Serif", Georgia, Cambria, serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-secondary: #2d6a4f;
+  --color-secondary-container: #dcebe1;
+  --color-on-secondary-container: #183d32;
+  --color-secondary-fixed: #dcebe1;
+  --color-on-secondary-fixed: #183d32;
+  --color-tertiary: #8b7143;
+  --color-tertiary-container: #e9e0d0;
+  --color-surface-base: #f8f6f0;
+  --color-surface-card: #ffffff;
+  --color-surface-sand: #f0ede5;
+  --color-surface-oyster: #e9e0d0;
+  --color-surface-container: #ece9e1;
+  --color-surface-variant: #e9e0d0;
+  --color-on-surface: #252824;
+  --color-text-secondary: #5a6b62;
+  --color-border-muted: #dedcd4;
+  --color-error-700: #c0392b;
+  --color-badge-green-subtle: #eaf0ec;
+  --color-badge-amber-subtle: #f4eddd;
+  --font-serif: "Playfair Display", Georgia, Cambria, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-body {
-  background-color: #FAF8F5;
-  color: #1d1b19;
-}
-
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-
-  font-feature-settings: 'liga';
-  -webkit-font-feature-settings: 'liga';
-  font-variation-settings:
-    'FILL' 0,
-    'wght' 400,
-    'GRAD' 0,
-    'opsz' 24;
-
-  -webkit-font-smoothing: antialiased;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+button, input, select, textarea { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.material-symbols-outlined { font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap; word-wrap: normal; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

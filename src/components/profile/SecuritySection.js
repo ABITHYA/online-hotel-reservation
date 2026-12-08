@@ -299,7 +299,7 @@ export default function SecuritySection({ security, onShowToast }) {
             </div>
 
             <p className="text-xs text-text-secondary leading-relaxed">
-              This action is permanent and cannot be undone. Your account profile and associated account data will be removed.
+              This action is permanent. You will lose your <strong>12,450 Staylane Points</strong>, your verified trust badge, and historical invoice records.
             </p>
 
             <div className="flex flex-col gap-1.5">
@@ -338,3 +338,4 @@ export default function SecuritySection({ security, onShowToast }) {
     </>
   );
 }
+

@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { AppError } from "@/lib/utils/errors";
 import { ok, fail } from "@/lib/utils/response";
 
 export const dynamic = "force-dynamic";
@@ -9,22 +10,14 @@ export async function GET() {
     const user = await requireUser();
 
     // Only ever reads the caller's own row (id comes from the validated session)
-    let profile = null;
-    let profileError = "";
-    try {
-      const { data, error } = await getSupabaseAdmin()
-        .from("profiles")
-        .select("full_name, phone, role, created_at")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (error) throw error;
-      profile = data;
-    } catch (error) {
-      console.error("[auth:me] profile lookup failed", error?.code || error?.name || "unknown");
-      profileError = "Your account is signed in, but profile details could not be loaded.";
-    }
+    const { data, error } = await getSupabaseAdmin()
+      .from("profiles")
+      .select("full_name, role, created_at")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (error) throw new AppError("DB_ERROR", "Could not load profile", 500);
 
-    return ok({ user, profile, profileError }); // profile === null may mean the signup trigger did not run
+    return ok({ user, profile: data }); // profile === null means the signup trigger did not run
   } catch (e) {
     return fail(e);
   }

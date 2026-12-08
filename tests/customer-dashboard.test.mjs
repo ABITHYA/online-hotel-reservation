@@ -19,7 +19,7 @@ const response = (data, { ok = true, message = null } = {}) => ({
 });
 
 test("unauthenticated dashboard visits redirect to the current login route", () => {
-  assert.equal(getCustomerDashboardRedirect(null), "/auth/login?next=%2Fdashboard");
+  assert.equal(getCustomerDashboardRedirect(null), "/login?next=%2Fdashboard");
   assert.equal(getCustomerDashboardRedirect({ id: "customer-1" }), null);
 });
 

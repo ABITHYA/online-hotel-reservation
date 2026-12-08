@@ -4,173 +4,67 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useUser } from "@/context/UserContext";
-import { canShowAdminNavigation } from "@/lib/services/auth/auth-session-view.mjs";
-import { resolvePostAuthDestination } from "@/app/auth/recovery-flow.mjs";
 
-function profileInitials(profile, user) {
-  const name = typeof profile?.full_name === "string" ? profile.full_name.trim() : "";
-  const source = name || (typeof user?.email === "string" ? user.email : "");
-  const initials = source.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
-  return initials || "U";
-}
+const links = [["Home", "/"], ["Destinations", "/#destinations"], ["Collections", "/#collections"], ["My Bookings", "/dashboard"], ["Contact", "/#contact"]];
 
-function NavigationLinks({ pathname, onNavigate }) {
-  return (
-    <>
-      <Link href="/" onClick={onNavigate} aria-current={pathname === "/" ? "page" : undefined} className={`transition-colors hover:text-on-surface ${pathname === "/" ? "font-semibold text-primary" : ""}`}>
-        Explore Stays
-      </Link>
-      <Link href="/hotels" onClick={onNavigate} aria-current={pathname.startsWith("/hotels") ? "page" : undefined} className={`transition-colors hover:text-on-surface ${pathname.startsWith("/hotels") ? "font-semibold text-primary" : ""}`}>
-        Destinations &amp; Palaces
-      </Link>
-    </>
-  );
+function BrandMark() {
+  return <svg aria-hidden="true" viewBox="0 0 56 40" className="h-9 w-12 shrink-0 fill-none stroke-[#d4a94e] stroke-[3.2]"><path d="M3 13C12 9 16 4 24 4c8 0 13 7 22 6 3 0 5-1 7-2-8 7-13 10-21 10-9 0-14-7-22-7-3 0-5 1-7 2Z"/><path d="M3 22c9-4 13-9 21-9s13 7 22 6c3 0 5-1 7-2-8 7-13 10-21 10-9 0-14-7-22-7-3 0-5 1-7 2Z"/><path d="M3 31c9-4 13-9 21-9s13 7 22 6c3 0 5-1 7-2-8 7-13 10-21 10-9 0-14-7-22-7-3 0-5 1-7 2Z"/></svg>;
 }
 
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, profile, authStatus, authError, reloadSession, clearSession } = useUser();
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState("");
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const profileMenuRef = useRef(null);
-  const isAdmin = canShowAdminNavigation(authStatus, profile);
-  const displayName = profile?.full_name?.trim() || user?.email || "Your account";
+  const { profile, reloadProfile } = useUser();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [hash, setHash] = useState("");
+  const logoClicks = useRef({ count: 0, lastClick: 0 });
+  const bookingsHref = profile ? "/dashboard" : "/login?next=%2Fdashboard";
 
   useEffect(() => {
-    if (profileMenuRef.current) profileMenuRef.current.open = false;
-  }, [pathname]);
+    const updateHash = () => setHash(window.location.hash);
+    updateHash();
+    window.addEventListener("hashchange", updateHash);
+    return () => window.removeEventListener("hashchange", updateHash);
+  }, []);
 
-  async function handleSignOut() {
-    if (isSigningOut) return;
-    setIsSigningOut(true);
-    setSignOutError("");
+  async function logout() {
+    setSigningOut(true);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.success !== true) {
-        setSignOutError(result?.error?.message || "Could not sign out. Please try again.");
-        return;
-      }
-      clearSession();
-      setMobileOpen(false);
-      router.replace("/");
-      router.refresh();
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign out failed");
+      await reloadProfile();
+      setMenuOpen(false);
+      router.push("/");
     } catch {
-      setSignOutError("Could not sign out. Check your connection and try again.");
-    } finally {
-      setIsSigningOut(false);
+      setSigningOut(false);
     }
   }
 
-  function handleAuthNavigation(event, path) {
-    event.preventDefault();
-    const current = `${window.location.pathname}${window.location.search}`;
-    const next = resolvePostAuthDestination(current);
-    const href = next === "/" ? path : `${path}?next=${encodeURIComponent(next)}`;
-    setMobileOpen(false);
-    router.push(href);
+  function isActive(label, href) {
+    if (href === "/") return pathname === "/" && !hash;
+    if (label === "My Bookings") return pathname.startsWith("/dashboard");
+    return href.startsWith("/#") && pathname === "/" && hash === href.slice(1);
   }
 
-  return (
-    <header className="fixed top-0 z-50 w-full border-b border-border-muted/40 bg-surface-base/90 shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 md:px-8">
-        <div className="flex items-center gap-8">
-          <Link href="/" className="group flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-serif text-lg font-bold text-white shadow-sm">S</span>
-            <span className="font-serif text-2xl font-semibold tracking-tight text-on-surface">Staylane</span>
-          </Link>
+  function handleLogoClick(event) {
+    const now = Date.now();
+    const previous = logoClicks.current;
+    logoClicks.current = { count: now - previous.lastClick <= 1800 ? previous.count + 1 : 1, lastClick: now };
+    if (logoClicks.current.count >= 5) {
+      event.preventDefault();
+      logoClicks.current = { count: 0, lastClick: 0 };
+      router.push("/admin/login");
+    }
+  }
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-6 text-sm font-medium text-text-secondary md:flex">
-            <NavigationLinks pathname={pathname} />
-            {authStatus === "authenticated" && (
-              <Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} className={`transition-colors hover:text-on-surface ${pathname === "/profile" ? "font-semibold text-primary" : ""}`}>
-                My Account
-              </Link>
-            )}
-            {authStatus === "guest" && (
-              <>
-                <Link href="/auth/login" onClick={(event) => handleAuthNavigation(event, "/auth/login")} aria-current={pathname === "/auth/login" ? "page" : undefined} className={`transition-colors hover:text-on-surface ${pathname === "/auth/login" ? "font-semibold text-primary" : ""}`}>
-                  Sign in
-                </Link>
-                <Link href="/auth/signup" onClick={(event) => handleAuthNavigation(event, "/auth/signup")} className="rounded-lg bg-primary px-3.5 py-2 font-semibold text-white transition-colors hover:bg-primary-hover">
-                  Sign up
-                </Link>
-              </>
-            )}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span aria-label="Prices shown in Indian rupees" className="hidden items-center rounded-full bg-surface-sand px-3 py-1.5 text-xs font-semibold text-on-surface sm:inline-flex">
-            INR (₹)
-          </span>
-          {authStatus === "loading" && <span role="status" className="hidden text-xs text-text-secondary sm:inline">Checking account...</span>}
-          {authStatus === "error" && (
-            <button type="button" title={authError} onClick={() => reloadSession({ clearCurrent: true })} className="hidden text-xs font-semibold text-red-700 hover:underline sm:inline">
-              Session unavailable - Retry
-            </button>
-          )}
-
-          {authStatus === "authenticated" && user && (
-            <details ref={profileMenuRef} className="group relative">
-              <summary aria-label={`Open profile menu for ${displayName}`} className={`flex h-9 w-9 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full bg-surface-sand font-serif text-sm font-bold text-primary ring-2 transition-all hover:ring-primary focus-visible:outline-none focus-visible:ring-primary [&::-webkit-details-marker]:hidden ${pathname === "/profile" || pathname.startsWith("/dashboard") ? "ring-primary" : "ring-border-muted"}`}>
-                <span aria-hidden="true">{profileInitials(profile, user)}</span>
-              </summary>
-              <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl border border-border-muted/60 bg-surface-card p-2 shadow-xl" aria-label="Profile menu">
-                <p className="truncate px-3 py-2 text-xs text-text-secondary">{displayName}</p>
-                <div className="my-1 border-t border-border-muted/50" />
-                <Link href="/dashboard" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">Dashboard</Link>
-                <Link href="/profile" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">My Profile</Link>
-                <Link href="/profile#bookings" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">My Bookings</Link>
-                <Link href="/saved" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">Saved Stays</Link>
-                <Link href="/hotel-reviews" className="block rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-sand">Reviews</Link>
-                {isAdmin && <Link href="/admin" className="block rounded-lg px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-sand">Admin dashboard</Link>}
-                <div className="my-1 border-t border-border-muted/50" />
-                <button type="button" disabled={isSigningOut} onClick={handleSignOut} className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-on-surface hover:bg-surface-sand disabled:opacity-60">
-                  {isSigningOut ? "Signing out..." : "Sign out"}
-                </button>
-              </div>
-            </details>
-          )}
-
-          <button
-            type="button"
-            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-site-navigation"
-            onClick={() => setMobileOpen((open) => !open)}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-on-surface hover:bg-surface-sand focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary md:hidden"
-          >
-            <span aria-hidden="true" className="material-symbols-outlined">{mobileOpen ? "close" : "menu"}</span>
-          </button>
-        </div>
-      </div>
-
-      {mobileOpen && (
-        <nav id="mobile-site-navigation" aria-label="Mobile navigation" className="border-t border-border-muted/40 bg-surface-card px-4 py-3 shadow-lg md:hidden">
-          <div className="mx-auto flex max-w-7xl flex-col gap-1 text-sm font-medium text-text-secondary">
-            <NavigationLinks pathname={pathname} onNavigate={() => setMobileOpen(false)} />
-            {authStatus === "loading" && <p role="status" className="px-2 py-2">Checking account...</p>}
-            {authStatus === "error" && <div className="px-2 py-2"><p className="text-xs text-red-700">{authError || "Sign-in status is unavailable."}</p><button type="button" onClick={() => reloadSession({ clearCurrent: true })} className="mt-2 font-semibold text-primary">Retry</button></div>}
-            {authStatus === "guest" && <><Link href="/auth/login" onClick={(event) => handleAuthNavigation(event, "/auth/login")} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Sign in</Link><Link href="/auth/signup" onClick={(event) => handleAuthNavigation(event, "/auth/signup")} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Sign up</Link></>}
-            {authStatus === "authenticated" && <>
-              <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Dashboard</Link>
-              <Link href="/profile" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">My Profile</Link>
-              <Link href="/profile#bookings" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">My Bookings</Link>
-              <Link href="/saved" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Saved Stays</Link>
-              <Link href="/hotel-reviews" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-surface-sand">Reviews</Link>
-              {isAdmin && <Link href="/admin" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 font-semibold text-primary hover:bg-surface-sand">Admin dashboard</Link>}
-              <button type="button" disabled={isSigningOut} onClick={handleSignOut} className="rounded-lg px-2 py-2 text-left font-semibold text-on-surface hover:bg-surface-sand disabled:opacity-60">{isSigningOut ? "Signing out..." : "Sign out"}</button>
-            </>}
-          </div>
-        </nav>
-      )}
-
-      {(authError || signOutError) && authStatus !== "error" && (
-        <p role="alert" className="absolute right-4 top-16 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 shadow">{signOutError || authError}</p>
-      )}
-    </header>
-  );
+  return <header className="sticky top-0 z-50 border-b border-white/10 bg-[#06251f] text-white shadow-sm">
+    <div className="mx-auto flex h-[66px] max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8">
+      <Link href="/" onClick={handleLogoClick} className="flex min-w-0 items-center gap-2.5" aria-label="Staylane home"><BrandMark/><span className="font-serif text-[25px] font-medium tracking-tight text-white sm:text-[29px]">STAYLANE</span><span className="ml-1 hidden h-8 border-l border-[#d2b568]/70 sm:block"/><span className="hidden whitespace-nowrap text-[10px] font-medium uppercase tracking-[.14em] text-[#e0cf9e] lg:block">Your stay, beautifully planned.</span></Link>
+      <nav aria-label="Main navigation" className="hidden items-center gap-5 xl:flex">{links.map(([label, href]) => { const target = label === "My Bookings" ? bookingsHref : href; const active = isActive(label, href); return <Link key={label} href={target} aria-current={active ? "page" : undefined} className={`relative whitespace-nowrap py-5 text-sm transition-colors hover:text-[#e4c878] ${active ? "text-white after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[#d6b45e]" : "text-white/90"}`}>{label}</Link>; })}</nav>
+      <div className="hidden items-center gap-2 sm:flex"><Link href={profile ? "/wishlist" : "/login"} aria-label="Saved stays" title="Saved stays" className="flex h-10 w-10 items-center justify-center rounded-full text-white transition hover:bg-white/10 hover:text-[#e4c878]"><span className="material-symbols-outlined">favorite</span></Link>{profile ? <><Link href="/profile" className="rounded-xl border border-white/45 px-4 py-2 text-sm hover:border-[#e4c878]">Profile</Link><button type="button" disabled={signingOut} onClick={logout} className="rounded-xl border border-white/45 px-4 py-2 text-sm hover:border-[#e4c878] disabled:opacity-60">{signingOut ? "Signing out…" : "Logout"}</button></> : <Link href="/login" className="rounded-xl bg-[#d6b45e] px-4 py-2 text-sm font-semibold text-[#06251f]">Login / Sign Up</Link>}</div>
+      <button type="button" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 xl:hidden"><span className="material-symbols-outlined">{menuOpen ? "close" : "menu"}</span></button>
+    </div>
+    {menuOpen && <nav aria-label="Mobile navigation" className="border-t border-white/10 bg-[#06251f] px-5 py-3 xl:hidden">{links.map(([label, href]) => { const target = label === "My Bookings" ? bookingsHref : href; const active = isActive(label, href); return <Link key={label} href={target} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex min-h-12 items-center border-b border-white/10 text-sm font-medium last:border-0 ${active ? "text-[#e4c878]" : "text-white"}`}>{label}</Link>; })}<Link href={profile ? "/profile" : "/login"} onClick={() => setMenuOpen(false)} className="flex min-h-12 items-center border-b border-white/10 text-sm font-medium text-white">{profile ? "Profile" : "Login / Sign Up"}</Link><Link href={profile ? "/wishlist" : "/login"} onClick={() => setMenuOpen(false)} className="flex min-h-12 items-center border-b border-white/10 text-sm font-medium text-white">Saved stays</Link>{profile && <button type="button" disabled={signingOut} onClick={logout} className="flex min-h-12 w-full items-center text-left text-sm font-medium text-white disabled:opacity-60">{signingOut ? "Signing out…" : "Logout"}</button>}</nav>}
+  </header>;
 }

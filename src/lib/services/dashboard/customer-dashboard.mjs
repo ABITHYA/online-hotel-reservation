@@ -1,7 +1,7 @@
 const EMPTY_SUMMARY = Object.freeze({ total: 0, upcoming: 0, past: 0 });
 
 export function getCustomerDashboardRedirect(user) {
-  return user ? null : "/auth/login?next=%2Fdashboard";
+  return user ? null : "/login?next=%2Fdashboard";
 }
 
 export function createInitialCustomerDashboardState() {

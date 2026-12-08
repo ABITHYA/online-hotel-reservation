@@ -7,7 +7,7 @@ const UNUSED_PLACE_ID = "unused-place-id";
 
 export function validateRatesInput(rawHotelId, body) {
   const hotelId = validateHotelId(rawHotelId);
-  const { search } = validateSearchInput({ ...body, placeId: UNUSED_PLACE_ID });
+  const { search } = validateSearchInput({ ...body, placeId: UNUSED_PLACE_ID, hotelIds: undefined, countryCode: undefined });
   const { placeId, ...stay } = search; // stay = { checkIn, checkOut, rooms, nationality }
   return { hotelId, stay };
 }

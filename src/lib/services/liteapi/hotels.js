@@ -7,6 +7,7 @@ import { liteapiRequest } from "./client";
 const TTL_MS = 60 * 60 * 1000; // hotel content rarely changes
 const MAX_ENTRIES = 200;
 const cache = new Map();
+const nameSearchCache = new Map();
 
 const str = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 
@@ -144,5 +145,36 @@ export async function getHotelDetails(hotelId) {
   cache.set(hotelId, { at: Date.now(), value });
   if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value);
 
+  return value;
+}
+
+export async function searchHotelsByName(query) {
+  const key = query.toLocaleLowerCase();
+  const hit = nameSearchCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.value;
+
+  const response = await liteapiRequest({
+    path: "/data/hotels",
+    query: { hotelName: query, countryCode: "IN", limit: 20 },
+  });
+  if (!Array.isArray(response?.data)) {
+    throw new AppError("SUPPLIER_INVALID_RESPONSE", "Hotel supplier returned an unexpected response", 502);
+  }
+
+  const value = response.data.map((hotel) => {
+    const hotelId = str(hotel?.id) || str(hotel?.hotelId);
+    const name = str(hotel?.name);
+    if (!hotelId || !name) return null;
+    return {
+      hotelId,
+      name,
+      address: str(hotel.address),
+      city: str(hotel.city_name) || str(hotel.city),
+      countryCode: str(hotel.country_code) || str(hotel.countryCode),
+    };
+  }).filter(Boolean);
+
+  nameSearchCache.set(key, { at: Date.now(), value });
+  if (nameSearchCache.size > MAX_ENTRIES) nameSearchCache.delete(nameSearchCache.keys().next().value);
   return value;
 }

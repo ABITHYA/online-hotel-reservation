@@ -3,7 +3,9 @@ import "server-only";
 import crypto from "node:crypto";
 import { AppError } from "@/lib/utils/errors";
 import { getOwnedPrebook } from "@/lib/services/booking/prebook.service";
-import { getHotelBySupplierId } from "@/lib/db/hotels.repo";
+import { getHotelBySupplierId, upsertHotelSnapshot } from "@/lib/db/hotels.repo";
+import { getHotelDetails } from "@/lib/services/liteapi/hotels";
+import { CURRENT_PRICE_BASIS, priceWithServiceFee } from "@/lib/pricing/service-fee.mjs";
 import { createBooking, getBookingByPrebookForUser } from "@/lib/db/bookings.repo";
 import { validatePeople } from "@/lib/services/booking/booking-details";
 import {
@@ -11,12 +13,37 @@ import {
   LITEAPI_SUPPLIER_PAYMENT_METHOD,
 } from "@/lib/services/booking/payment-architecture.mjs";
 
+// Bookings reference a local hotels row. Hotels are only stored when someone
+// saves or books them, so create the row from supplier details on first booking.
+async function getOrStoreHotel(supplierHotelId) {
+  const stored = await getHotelBySupplierId(supplierHotelId);
+  if (stored) return stored;
+
+  const details = await getHotelDetails(supplierHotelId);
+  if (!details?.hotelId || !details?.name) return null;
+  return upsertHotelSnapshot({
+    supplierHotelId: details.hotelId,
+    name: details.name,
+    address: details.address,
+    city: details.city,
+    country: details.country,
+    starRating: details.stars,
+    mainImage: details.mainPhoto,
+    details: null,
+  });
+}
+
 function validatePrice(prebook) {
   const price = getValidatedPrebookPrice(prebook);
   if (!price) {
     throw new AppError("PREBOOK_PRICE_UNVERIFIED", "The reservation price is not valid for payment", 409);
   }
-  return price;
+  // The customer pays the supplier price plus Staylane's service fee
+  const customer = priceWithServiceFee(price.amount);
+  if (!customer) {
+    throw new AppError("PREBOOK_PRICE_UNVERIFIED", "The reservation price is not valid for payment", 409);
+  }
+  return { ...price, charge: customer.total };
 }
 
 function validateStay(prebook, rooms) {
@@ -72,7 +99,7 @@ export async function createPendingBookingFromPrebook({ user, prebookId, holder:
   const price = validatePrice(prebook);
   const { checkIn, checkOut } = validateStay(prebook, rooms);
   const { holder, guests } = validatePeople(holderInput, guestsInput, rooms);
-  const hotel = await getHotelBySupplierId(prebook.hotel_supplier_id);
+  const hotel = await getOrStoreHotel(prebook.hotel_supplier_id);
   if (!hotel) throw new AppError("HOTEL_NOT_FOUND", "Hotel details are not available for this reservation", 409);
 
   const adults = rooms.reduce((sum, room) => sum + Number(room.adults), 0);
@@ -104,8 +131,9 @@ export async function createPendingBookingFromPrebook({ user, prebookId, holder:
     holder_email: holder.email,
     holder_phone: holder.phone,
     guests,
-    amount: price.amount,
+    amount: price.charge,
     currency: price.currency,
+    price_basis: CURRENT_PRICE_BASIS,
     price_validated_at: prebook.confirmed_at ?? prebook.created_at,
     supplier_prebook_id: prebook.supplier_prebook_id,
     supplier_status: null,

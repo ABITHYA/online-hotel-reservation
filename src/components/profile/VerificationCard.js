@@ -325,3 +325,4 @@ export default function VerificationCard({ verification, onUpdateStatus }) {
     </>
   );
 }
+

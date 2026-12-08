@@ -8,8 +8,9 @@ export default function IdentitySection({ profile, onSave }) {
     firstName: profile?.firstName || "",
     lastName: profile?.lastName || "",
     displayName: profile?.displayName || "",
-    dob: profile?.dob || "",
-    gender: profile?.gender || "",
+    dob: profile?.dob || "2002-04-18",
+    gender: profile?.gender || "Woman",
+    avatarUrl: profile?.avatarUrl || "",
   });
 
   // Calculate age from DOB
@@ -27,13 +28,22 @@ export default function IdentitySection({ profile, onSave }) {
 
   const currentAge = calculateAge(formData.dob);
 
+  const handleAvatarChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const url = URL.createObjectURL(file);
+      setFormData((prev) => ({ ...prev, avatarUrl: url }));
+    }
+  };
+
   const handleCancel = () => {
     setFormData({
       firstName: profile?.firstName || "",
       lastName: profile?.lastName || "",
       displayName: profile?.displayName || "",
-      dob: profile?.dob || "",
-      gender: profile?.gender || "",
+      dob: profile?.dob || "2002-04-18",
+      gender: profile?.gender || "Woman",
+      avatarUrl: profile?.avatarUrl || "",
     });
     setIsEditing(false);
   };
@@ -84,10 +94,24 @@ export default function IdentitySection({ profile, onSave }) {
         )}
       </div>
 
-      {/* Basic identity */}
+      {/* Avatar & Basic Identity */}
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-        <div aria-hidden="true" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-surface-sand font-serif text-2xl font-bold text-primary ring-4 ring-surface-sand shadow-inner">
-          {[formData.firstName, formData.lastName].filter(Boolean).map((part) => part[0]?.toUpperCase()).join("") || "U"}
+        {/* Profile Avatar with Upload */}
+        <div className="relative group shrink-0">
+          <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-surface-sand shadow-inner bg-surface-sand">
+            <img
+              src={formData.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80"}
+              alt="Profile Avatar"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          {isEditing && (
+            <label className="absolute inset-0 rounded-full bg-black/40 flex flex-col items-center justify-center text-white text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+              <span className="material-symbols-outlined text-[20px]">photo_camera</span>
+              <span>Change</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
+            </label>
+          )}
         </div>
 
         {/* Identity Fields Grid */}
@@ -144,7 +168,7 @@ export default function IdentitySection({ profile, onSave }) {
               />
             ) : (
               <p className="text-sm font-semibold text-on-surface py-1">
-                {formData.displayName || [formData.firstName, formData.lastName].filter(Boolean).join(" ") || "Not provided"}
+                {formData.displayName || `${formData.firstName} ${formData.lastName?.[0] || ""}.`}
               </p>
             )}
           </div>
@@ -171,11 +195,12 @@ export default function IdentitySection({ profile, onSave }) {
               />
             ) : (
               <p className="text-sm font-semibold text-on-surface py-1">
-                {formData.dob ? <>{new Date(formData.dob).toLocaleDateString("en-IN", {
+                {new Date(formData.dob).toLocaleDateString("en-IN", {
                   day: "numeric",
                   month: "short",
                   year: "numeric",
-                })}{currentAge ? <span className="text-text-secondary font-normal"> ({currentAge} years)</span> : null}</> : "Not provided"}
+                })}{" "}
+                <span className="text-text-secondary font-normal">({currentAge} years)</span>
               </p>
             )}
             <span className="text-[10px] text-text-secondary flex items-center gap-1">
@@ -208,7 +233,7 @@ export default function IdentitySection({ profile, onSave }) {
               </div>
             ) : (
               <p className="text-sm font-semibold text-on-surface py-1">
-                {formData.gender || "Not provided"}
+                {formData.gender || "Prefer not to say"}
               </p>
             )}
           </div>
@@ -217,3 +242,4 @@ export default function IdentitySection({ profile, onSave }) {
     </div>
   );
 }
+

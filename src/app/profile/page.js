@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import BookingsTab from "@/components/profile/BookingsTab";
 
 function profileInitials(value) {
@@ -42,6 +43,7 @@ async function requestJson(url, options = {}) {
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [status, setStatus] = useState("loading");
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -50,6 +52,7 @@ export default function ProfilePage() {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const fetchProfileData = useCallback(() =>
     Promise.all([
@@ -117,6 +120,21 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleSignOut() {
+    setIsSigningOut(true);
+    setErrorMessage("");
+    try {
+      const response = await requestJson("/api/auth/logout", { method: "POST" });
+      if (response?.signedOut !== true) throw new Error("Could not sign out. Please try again.");
+      router.replace("/");
+      router.refresh();
+    } catch (error) {
+      setErrorMessage(error.message || "Could not sign out. Please try again.");
+    } finally {
+      setIsSigningOut(false);
+    }
+  }
+
   const displayName = profile?.full_name?.trim() || "Your profile";
   const initials = profileInitials(profile?.full_name) || "S";
   const joined = memberSince(profile?.created_at);
@@ -152,9 +170,12 @@ export default function ProfilePage() {
             <a href="#bookings" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-muted bg-white px-4 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-sand">
               Booking history
             </a>
-            <Link href="/saved" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover">
+            <Link href="/wishlist" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover">
               Saved stays
             </Link>
+            <button type="button" onClick={handleSignOut} disabled={isSigningOut} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-muted bg-white px-4 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-sand disabled:opacity-60">
+              {isSigningOut ? "Signing out…" : "Sign out"}
+            </button>
           </nav>
         </div>
         <div className="border-t border-border-muted/50 px-5 py-3 sm:px-7 md:px-8">

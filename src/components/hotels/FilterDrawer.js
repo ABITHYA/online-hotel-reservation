@@ -1,183 +1,22 @@
-
 "use client";
 
 import { useState } from "react";
 
-export default function FilterDrawer({ id = "hotel-search-filters", isOpen, onClose, onApply, initialFilters = {} }) {
-  const [maxPrice, setMaxPrice] = useState(initialFilters.maxPrice ?? 50000);
-  const [minRating, setMinRating] = useState(initialFilters.minRating ?? "Any");
-  const [minStars, setMinStars] = useState(initialFilters.minStars ?? "Any");
-  const [refundableOnly, setRefundableOnly] = useState(initialFilters.refundableOnly ?? false);
-
+export default function FilterDrawer({ isOpen, onClose, onApply, initialFilters = {} }) {
+  const [filters, setFilters] = useState(initialFilters);
   if (!isOpen) return null;
-
-  const handleReset = () => {
-    setMaxPrice(50000);
-    setMinRating("Any");
-    setMinStars("Any");
-    setRefundableOnly(false);
-  };
-
-  const handleApply = () => {
-    const filters = {
-      ...(maxPrice < 50000 && { maxPrice }),
-      ...(minRating !== "Any" && {
-        minRating: Number(minRating),
-      }),
-      ...(minStars !== "Any" && {
-        minStars: Number(minStars),
-      }),
-      ...(refundableOnly && { refundableOnly: true }),
-    };
-
-    onApply?.(filters);
-    onClose();
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-sm transition-opacity md:items-center md:justify-center"
-      onClick={onClose}
-    >
-      <div
-        id={id}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="hotel-filter-title"
-        className="flex max-h-[90vh] w-full animate-in slide-in-from-bottom flex-col overflow-hidden rounded-t-3xl bg-surface-card shadow-2xl md:max-w-lg md:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border-muted/50 p-4 md:p-6">
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-primary">tune</span>
-            <h3 id="hotel-filter-title" className="font-serif text-xl font-semibold text-on-surface">
-              Filters & Preferences
-            </h3>
-          </div>
-
-          <button
-            onClick={onClose}
-            type="button"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-text-secondary hover:bg-surface-sand"
-            aria-label="Close filters"
-          >
-            <span className="material-symbols-outlined">close</span>
-          </button>
-        </div>
-
-        {/* Filter Options */}
-        <div className="overflow-y-auto p-4 md:p-6 space-y-6 flex-1">
-
-          {/* Maximum Price */}
-          <div className="space-y-3">
-            <div className="flex justify-between items-baseline">
-              <span className="text-sm font-semibold text-on-surface">
-                Maximum Price Per Night
-              </span>
-              <span className="text-sm font-bold text-primary">
-                {maxPrice >= 50000 ? "Any price" : "\u20B9" + maxPrice.toLocaleString("en-IN") + " / night"}
-              </span>
-            </div>
-
-            <input
-              type="range"
-              min="1000"
-              max="50000"
-              step="500"
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="w-full accent-primary h-2 bg-surface-sand rounded-lg cursor-pointer"
-            />
-
-            <div className="flex justify-between text-xs text-text-secondary">
-              <span>₹1,000</span>
-              <span>₹50,000+</span>
-            </div>
-          </div>
-
-          {/* Guest Rating */}
-          <div className="space-y-2">
-            <span className="text-sm font-semibold text-on-surface block">
-              Minimum Guest Rating
-            </span>
-
-            <div className="grid grid-cols-4 gap-2">
-              {["Any", "7", "8", "9"].map((rating) => (
-                <button
-                  key={rating}
-                  type="button"
-                  onClick={() => setMinRating(rating)}
-                  className={`py-2 rounded-xl text-xs font-semibold ${
-                    minRating === rating
-                      ? "bg-primary text-white"
-                      : "bg-surface-sand text-on-surface"
-                  }`}
-                >
-                  {rating === "Any" ? "Any" : `${rating}+`}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Hotel Stars */}
-          <div className="space-y-2">
-            <span className="text-sm font-semibold text-on-surface block">
-              Hotel Category
-            </span>
-
-            <div className="grid grid-cols-4 gap-2">
-              {["Any", "3", "4", "5"].map((stars) => (
-                <button
-                  key={stars}
-                  type="button"
-                  onClick={() => setMinStars(stars)}
-                  className={`py-2 rounded-xl text-xs font-semibold ${
-                    minStars === stars
-                      ? "bg-primary text-white"
-                      : "bg-surface-sand text-on-surface"
-                  }`}
-                >
-                  {stars === "Any" ? "Any" : `${stars} ★`}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Refundable */}
-          <label className="flex items-center justify-between p-3 rounded-xl bg-surface-sand/60 cursor-pointer">
-            <span className="text-sm text-on-surface">
-              Refundable bookings only
-            </span>
-
-            <input
-              type="checkbox"
-              checked={refundableOnly}
-              onChange={(e) => setRefundableOnly(e.target.checked)}
-              className="w-5 h-5 accent-primary"
-            />
-          </label>
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 md:p-6 border-t border-border-muted/50 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="cursor-pointer rounded-xl bg-surface-sand px-5 py-3 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-container"
-          >
-            Reset
-          </button>
-
-          <button
-            type="button"
-            onClick={handleApply}
-            className="flex-1 cursor-pointer rounded-xl bg-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
-          >
-            Show Stays
-          </button>
-        </div>
+  const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
+  const reset = () => setFilters({});
+  return <div className="fixed inset-0 z-50 flex items-end md:items-center md:justify-center bg-black/40" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section role="dialog" aria-modal="true" aria-labelledby="filter-title" className="w-full md:max-w-lg max-h-[90vh] bg-surface-card rounded-t-3xl md:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <header className="p-5 border-b border-border-muted/50 flex justify-between items-center"><h2 id="filter-title" className="font-serif text-xl font-semibold">Filters</h2><button type="button" onClick={onClose} aria-label="Close filters" className="p-2">✕</button></header>
+      <div className="overflow-y-auto p-5 space-y-5">
+        <div className="space-y-3"><span className="block text-sm font-semibold">Total price range (₹)</span><div className="grid grid-cols-2 gap-3"><label className="text-xs text-text-secondary">Minimum<input type="number" min="0" max="200000" step="1000" value={filters.minPrice ?? ""} onChange={(e)=>update("minPrice",e.target.value===""?undefined:Math.min(200000,Number(e.target.value)))} placeholder="No minimum" className="block w-full mt-1 p-3 rounded-xl bg-surface-sand text-sm text-on-surface"/></label><label className="text-xs text-text-secondary">Maximum<input type="number" min={filters.minPrice ?? 0} max="200000" step="1000" value={filters.maxPrice ?? ""} onChange={(e)=>update("maxPrice",e.target.value===""?undefined:Math.min(200000,Number(e.target.value)))} placeholder="No maximum" className="block w-full mt-1 p-3 rounded-xl bg-surface-sand text-sm text-on-surface"/></label></div><p className="text-xs text-text-secondary">Applied to the displayed total for your stay.</p></div>
+        <label className="block text-sm font-semibold">Minimum stars<select value={filters.minStars ?? ""} onChange={(e)=>update("minStars",e.target.value ? Number(e.target.value) : undefined)} className="block w-full mt-2 p-3 rounded-xl bg-surface-sand"><option value="">Any rating</option>{[3,4,5].map((n)=><option key={n} value={n}>{n} stars and above</option>)}</select></label>
+        <label className="block text-sm font-semibold">Guest rating<select value={filters.minRating ?? ""} onChange={(e)=>update("minRating",e.target.value ? Number(e.target.value) : undefined)} className="block w-full mt-2 p-3 rounded-xl bg-surface-sand"><option value="">Any guest rating</option><option value="7">7+ · Good</option><option value="8">8+ · Very good</option><option value="9">9+ · Exceptional</option></select></label>
+        <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={Boolean(filters.refundableOnly)} onChange={(e)=>update("refundableOnly",e.target.checked || undefined)} className="w-5 h-5 accent-primary"/>Free cancellation options</label>
       </div>
-    </div>
-  );
+      <footer className="p-4 border-t border-border-muted/50 flex gap-3"><button type="button" onClick={reset} className="px-5 py-3 rounded-xl bg-surface-sand font-semibold">Clear all</button><button type="button" onClick={()=>{const applied={...filters};if(applied.minPrice!==undefined&&applied.maxPrice!==undefined&&applied.minPrice>applied.maxPrice)applied.maxPrice=applied.minPrice;onApply?.(applied);onClose();}} className="flex-1 py-3 rounded-xl bg-primary text-white font-semibold">Show stays</button></footer>
+    </section>
+  </div>;
 }
