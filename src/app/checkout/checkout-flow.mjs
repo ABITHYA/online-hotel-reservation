@@ -92,7 +92,20 @@ export function canStartPaymentAttempt(flowState, locked, outcomeUnknown) {
   return !locked && !outcomeUnknown && (flowState === "idle" || flowState === "payment_failed");
 }
 
-export function buildBookingPayload(holderInput, guestInputs, rooms) {
+export function canProcessVerificationCallback(started) {
+  return started !== true;
+}
+
+export function shouldHandleCheckoutFailure(verificationStarted, outcomeUnknown) {
+  return verificationStarted !== true && outcomeUnknown !== true;
+}
+
+export function findPaidBookingByReference(bookings, reference) {
+  if (!Array.isArray(bookings) || typeof reference !== "string" || !reference) return null;
+  return bookings.find((booking) => booking?.reference === reference && booking?.paymentStatus === "paid") ?? null;
+}
+
+export function buildBookingPayload(holderInput, guestInputs, rooms, whatsappCoordinationConsent = false) {
   const clean = (value) => typeof value === "string" ? value.trim() : "";
   const holder = {
     firstName: clean(holderInput?.firstName),
@@ -128,7 +141,7 @@ export function buildBookingPayload(holderInput, guestInputs, rooms) {
     return { occupancyNumber, firstName, lastName, email };
   });
 
-  return { holder, guests };
+  return { holder, guests, whatsappCoordinationConsent: whatsappCoordinationConsent === true };
 }
 
 export function readApiResult(response, body, fallback) {

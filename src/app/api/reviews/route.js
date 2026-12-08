@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { getBookingForUser } from "@/lib/db/bookings.repo";
+import { getHotelBySupplierId } from "@/lib/db/hotels.repo";
 import {
   createReview,
   listPublishedReviewsForHotel,
@@ -8,6 +9,7 @@ import {
 import {
   isReviewEligibleBooking,
   isUuid,
+  buildPendingReview,
   mapOwnReview,
   mapOwnReviews,
   mapPublicReviews,
@@ -28,10 +30,13 @@ export async function GET(request) {
       return ok({ reviews: mapOwnReviews(rows) });
     }
 
-    const hotelId = searchParams.get("hotel_id");
-    if (!isUuid(hotelId)) {
+    const requestedHotelId = searchParams.get("hotel_id")?.trim() ?? "";
+    if (!requestedHotelId || requestedHotelId.length > 200 || /[\u0000-\u001f\u007f]/.test(requestedHotelId)) {
       throw new AppError("VALIDATION_ERROR", "A valid hotel ID is required", 400);
     }
+    const hotel = isUuid(requestedHotelId) ? { id: requestedHotelId } : await getHotelBySupplierId(requestedHotelId);
+    if (!hotel) return ok({ reviews: [] });
+    const hotelId = hotel.id;
     const rows = await listPublishedReviewsForHotel(hotelId);
     return ok({ reviews: mapPublicReviews(rows) });
   } catch (error) {
@@ -54,16 +59,12 @@ export async function POST(request) {
       throw new AppError("REVIEW_NOT_ALLOWED", "Only your confirmed bookings can be reviewed", 403);
     }
 
-    // hotel_id and user_id come from the owner-scoped booking and validated session.
-    // status is omitted so the database default keeps every new review pending.
-    const review = await createReview({
-      user_id: user.id,
-      hotel_id: booking.hotel_id,
-      booking_id: booking.id,
-      rating: validation.value.rating,
-      title: validation.value.title,
-      body: validation.value.body,
-    });
+    // Identity, hotel, booking, and moderation status are server controlled.
+    const review = await createReview(buildPendingReview({
+      userId: user.id,
+      booking,
+      ...validation.value,
+    }));
     return ok({
       review: mapOwnReview(review),
       message: "Review submitted for moderation",

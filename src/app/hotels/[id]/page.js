@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Footer from "@/components/layout/Footer";
 import WishlistButton from "@/components/hotels/WishlistButton";
+import HotelPublicReviews from "@/components/hotels/HotelPublicReviews";
 import { getHotel, getHotelRates } from "@/lib/api/hotels";
 import { displayINR } from "@/lib/utils/currency";
 import { customerPrice, SERVICE_FEE_PERCENT } from "@/lib/pricing/service-fee.mjs";
@@ -299,6 +300,10 @@ function HotelDetailContent() {
         <p className="mt-3 hidden text-xs text-text-secondary lg:block">Your selected rate is revalidated before the reservation hold is created.</p>
       </aside>
     </main>
+
+    <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
+      <HotelPublicReviews supplierHotelId={hotelId} />
+    </div>
 
     {offers.length > 0 && <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border-muted bg-surface-card/95 px-4 py-3 shadow-[0_-8px_24px_rgba(28,26,24,0.08)] backdrop-blur-lg lg:hidden">
       <div className="mx-auto flex max-w-7xl items-center gap-3">

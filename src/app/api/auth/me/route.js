@@ -12,7 +12,7 @@ export async function GET() {
     // Only ever reads the caller's own row (id comes from the validated session)
     const { data, error } = await getSupabaseAdmin()
       .from("profiles")
-      .select("full_name, role, created_at")
+        .select("full_name, whatsapp_notifications_enabled, role, created_at")
       .eq("id", user.id)
       .maybeSingle();
     if (error) throw new AppError("DB_ERROR", "Could not load profile", 500);

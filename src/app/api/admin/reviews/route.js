@@ -1,5 +1,5 @@
 ﻿import { requireAdmin } from "@/lib/auth/session";
-import { listPendingReviews, moderatePendingReview } from "@/lib/db/reviews.repo";
+import { listAdminReviews, moderatePendingReview } from "@/lib/db/reviews.repo";
 import { isUuid, mapAdminReviews } from "@/lib/services/reviews/reviews-data.mjs";
 import { assertSameOrigin, parseJson } from "@/lib/security/request";
 import { AppError } from "@/lib/utils/errors";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await requireAdmin();
-    const rows = await listPendingReviews();
+    const rows = await listAdminReviews();
     return ok({ reviews: mapAdminReviews(rows) });
   } catch (error) {
     return fail(error);

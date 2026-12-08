@@ -15,6 +15,7 @@ export const BOOKING_HISTORY_COLUMNS = [
   "status",
   "created_at",
   "hotel:hotels(name)",
+  "payments(razorpay_payment_id,status)",
 ].join(",");
 
 // Keep the ownership predicate in one testable query builder. Callers must pass
@@ -57,6 +58,12 @@ function count(value) {
   return Number.isInteger(number) && number >= 0 ? number : 0;
 }
 
+function paidPaymentId(value) {
+  const rows = Array.isArray(value) ? value : value ? [value] : [];
+  const paid = rows.filter((payment) => payment?.status === "paid" && safeText(payment?.razorpay_payment_id));
+  return paid.length === 1 ? safeText(paid[0].razorpay_payment_id) : null;
+}
+
 export function mapBookingHistoryRow(row) {
   const childCount = Array.isArray(row?.children_ages) ? row.children_ages.length : 0;
   const adults = count(row?.adults);
@@ -84,6 +91,7 @@ export function mapBookingHistoryRow(row) {
     amount: Number.isFinite(amount) ? amount : null,
     currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null,
     paymentStatus: safeText(row?.payment_status) ?? "unknown",
+    paymentId: row?.payment_status === "paid" ? paidPaymentId(row?.payments) : null,
     bookingStatus: safeText(row?.status) ?? "unknown",
   };
 }

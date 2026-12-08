@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BookingsTab from "@/components/profile/BookingsTab";
+import MyEnquiriesSection from "@/components/profile/MyEnquiriesSection";
 
 function profileInitials(value) {
   return typeof value === "string"
@@ -49,6 +50,7 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState(null);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [whatsappNotificationsEnabled, setWhatsappNotificationsEnabled] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -70,6 +72,7 @@ export default function ProfilePage() {
         setProfile(result.profile);
         setFullName(result.profile?.full_name ?? "");
         setPhone(result.profile?.phone ?? "");
+        setWhatsappNotificationsEnabled(result.profile?.whatsapp_notifications_enabled === true);
         setStatus(result.profile ? "ready" : "empty");
       })
       .catch((error) => {
@@ -91,6 +94,7 @@ export default function ProfilePage() {
       setProfile(result.profile);
       setFullName(result.profile?.full_name ?? "");
       setPhone(result.profile?.phone ?? "");
+      setWhatsappNotificationsEnabled(result.profile?.whatsapp_notifications_enabled === true);
       setStatus(result.profile ? "ready" : "empty");
     } catch (error) {
       setErrorMessage(error.message);
@@ -107,11 +111,12 @@ export default function ProfilePage() {
     try {
       const result = await requestJson("/api/profile", {
         method: "PATCH",
-        body: JSON.stringify({ full_name: fullName, phone }),
+        body: JSON.stringify({ full_name: fullName, phone, whatsapp_notifications_enabled: whatsappNotificationsEnabled }),
       });
       setProfile(result.profile);
       setFullName(result.profile.full_name ?? "");
       setPhone(result.profile.phone ?? "");
+      setWhatsappNotificationsEnabled(result.profile.whatsapp_notifications_enabled === true);
       setSuccessMessage("Your profile was saved.");
     } catch (error) {
       setErrorMessage(error.message);
@@ -169,6 +174,9 @@ export default function ProfilePage() {
             </Link>
             <a href="#bookings" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-muted bg-white px-4 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-sand">
               Booking history
+            </a>
+            <a href="#my-enquiries" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-muted bg-white px-4 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-sand">
+              My enquiries
             </a>
             <Link href="/wishlist" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover">
               Saved stays
@@ -278,6 +286,18 @@ export default function ProfilePage() {
                 className="h-12 rounded-xl border border-border-muted/50 bg-surface-sand/50 px-4 text-sm font-medium capitalize text-on-surface outline-none"
               />
             </label>
+            <label className="flex items-start gap-3 rounded-xl border border-border-muted/50 bg-surface-sand/30 p-4 text-sm sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={whatsappNotificationsEnabled}
+                onChange={(event) => setWhatsappNotificationsEnabled(event.target.checked === true)}
+                className="mt-0.5 accent-primary"
+              />
+              <span>
+                <span className="block font-semibold text-on-surface">Allow WhatsApp booking coordination</span>
+                <span className="mt-1 block text-xs font-normal leading-5 text-text-secondary">This consent preference is saved to your profile. WhatsApp messages are not currently sent.</span>
+              </span>
+            </label>
           </div>
 
           <div className="mt-6 flex flex-col gap-3 border-t border-border-muted/50 pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -297,6 +317,7 @@ export default function ProfilePage() {
       )}
 
       <BookingsTab />
+      {status === "ready" && profile && <MyEnquiriesSection />}
     </main>
   );
 }

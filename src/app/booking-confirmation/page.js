@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { getBookingConfirmationExperience } from "@/lib/services/booking/confirmation-experience.mjs";
 
 // Shown after checkout verifies a payment. The booking is loaded from the
 // signed-in customer's own booking history, so a reference in the URL only
@@ -25,52 +26,9 @@ function nightsBetween(checkIn, checkOut) {
   return Number.isInteger(nights) && nights > 0 ? nights : null;
 }
 
-const HEADINGS = {
-  confirmed: {
-    icon: "check_circle",
-    tone: "text-secondary",
-    title: "Booking confirmed",
-    text: "Your stay is booked and paid. Keep your booking reference handy for check-in.",
-  },
-  needs_review: {
-    icon: "schedule",
-    tone: "text-amber-700",
-    title: "Payment received – booking under review",
-    text: "Your payment went through, but the hotel's confirmation needs a manual check. We'll update your booking; please don't pay again.",
-  },
-  unpaid: {
-    icon: "payments",
-    tone: "text-text-secondary",
-    title: "Payment not completed",
-    text: "This booking hasn't been paid, so it isn't reserved. You can start a new search to book again.",
-  },
-  failed: {
-    icon: "error",
-    tone: "text-red-700",
-    title: "Booking not completed",
-    text: "This booking didn't go through. If you were charged, contact support with your booking reference.",
-  },
-  pending: {
-    icon: "hourglass_top",
-    tone: "text-amber-700",
-    title: "Payment received – confirming with the hotel",
-    text: "Your payment went through and we're waiting for the hotel to confirm. This usually takes a moment; please don't pay again.",
-  },
-};
-
-function headingFor(booking) {
-  const status = booking.bookingStatus;
-  if (status === "confirmed") return HEADINGS.confirmed;
-  if (status === "needs_review") return HEADINGS.needs_review;
-  if (["failed", "cancelled", "refunded", "expired"].includes(status)) return HEADINGS.failed;
-  if (status === "pending_payment" || booking.paymentStatus !== "paid") return HEADINGS.unpaid;
-  return HEADINGS.pending;
-}
-
 function Confirmation() {
   const searchParams = useSearchParams();
   const reference = searchParams.get("reference") || "";
-  const confirmationCode = searchParams.get("code") || "";
   const [loaded, setState] = useState({ status: "loading", booking: null, error: "" });
   // Without a reference there is nothing to load.
   const state = reference ? loaded : { status: "missing", booking: null, error: "" };
@@ -123,7 +81,7 @@ function Confirmation() {
   }
 
   const booking = state.booking;
-  const heading = headingFor(booking);
+  const heading = getBookingConfirmationExperience(booking);
   const nights = nightsBetween(booking.checkIn, booking.checkOut);
 
   return (
@@ -134,12 +92,6 @@ function Confirmation() {
         <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-text-secondary">{heading.text}</p>
         <p className="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary">Booking reference</p>
         <p className="mt-1 break-all font-semibold text-on-surface">{booking.reference}</p>
-        {confirmationCode && (
-          <>
-            <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary">Hotel confirmation code</p>
-            <p className="mt-1 font-semibold text-on-surface">{confirmationCode}</p>
-          </>
-        )}
       </section>
 
       <section className="mt-6 rounded-2xl border border-border-muted bg-surface-card p-6 shadow-sm">
@@ -164,6 +116,18 @@ function Confirmation() {
               {nights && ` · ${nights} ${nights === 1 ? "night" : "nights"}`}
             </dd>
           </div>
+          <div>
+            <dt className="text-text-secondary">Payment status</dt>
+            <dd className="mt-1 font-semibold capitalize text-on-surface">{booking.paymentStatus.replaceAll("_", " ")}</dd>
+          </div>
+          <div>
+            <dt className="text-text-secondary">Booking status</dt>
+            <dd className="mt-1 font-semibold capitalize text-on-surface">{booking.bookingStatus.replaceAll("_", " ")}</dd>
+          </div>
+          <div>
+            <dt className="text-text-secondary">Payment ID</dt>
+            <dd className="mt-1 break-all font-semibold text-on-surface">{booking.paymentId || "Not available"}</dd>
+          </div>
           {booking.primaryGuests?.length > 0 && (
             <div>
               <dt className="text-text-secondary">Primary guest</dt>
@@ -179,8 +143,8 @@ function Confirmation() {
       </section>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-        <Link href="/dashboard" className="inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-white hover:bg-primary-hover">View my bookings</Link>
-        <Link href="/" className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-muted px-6 text-sm font-semibold text-on-surface hover:border-primary">Back to home</Link>
+        <Link href="/dashboard" className="inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-white hover:bg-primary-hover">View My Bookings</Link>
+        <Link href="/" className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-muted px-6 text-sm font-semibold text-on-surface hover:border-primary">Back to Home</Link>
       </div>
     </>
   );

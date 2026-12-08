@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Footer from "@/components/layout/Footer";
 import { useUser } from "@/context/UserContext";
 import { customerPrice, SERVICE_FEE_PERCENT } from "@/lib/pricing/service-fee.mjs";
-import { buildBookingPayload, canStartPaymentAttempt, clearUnknownPaymentOutcome, getCheckoutResultState, hasUnknownPaymentOutcome, markUnknownPaymentOutcome, readApiResult } from "@/app/checkout/checkout-flow.mjs";
+import { buildBookingPayload, canProcessVerificationCallback, canStartPaymentAttempt, clearUnknownPaymentOutcome, findPaidBookingByReference, getCheckoutResultState, hasUnknownPaymentOutcome, markUnknownPaymentOutcome, readApiResult, shouldHandleCheckoutFailure } from "@/app/checkout/checkout-flow.mjs";
 
 function getPaymentOutcomeStorage() {
   try {
@@ -65,7 +65,7 @@ function plural(count, singular, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
-function CheckoutForm({ profile }) {
+function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -121,7 +121,35 @@ function CheckoutForm({ profile }) {
 
   const [specialRequestsOpen, setSpecialRequestsOpen] = useState(false);
   const [specialNotes, setSpecialNotes] = useState("");
-  const [whatsappCoord, setWhatsappCoord] = useState(true);
+  const [whatsappCoord, setWhatsappCoord] = useState(profile?.whatsapp_notifications_enabled === true);
+  const [whatsappPreferenceSaving, setWhatsappPreferenceSaving] = useState(false);
+  const [whatsappPreferenceError, setWhatsappPreferenceError] = useState("");
+
+  async function updateWhatsAppPreference(event) {
+    const nextPreference = event.target.checked === true;
+    const previousPreference = whatsappCoord;
+    setWhatsappCoord(nextPreference);
+    setWhatsappPreferenceSaving(true);
+    setWhatsappPreferenceError("");
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ whatsapp_notifications_enabled: nextPreference }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.error?.message || "Could not save the WhatsApp consent preference.");
+      }
+      await onWhatsAppPreferenceSaved?.();
+    } catch (error) {
+      setWhatsappCoord(previousPreference);
+      setWhatsappPreferenceError(error.message || "Could not save the WhatsApp consent preference.");
+    } finally {
+      setWhatsappPreferenceSaving(false);
+    }
+  }
 
   // Fetch actual hotel details
   useEffect(() => {
@@ -195,6 +223,23 @@ function CheckoutForm({ profile }) {
 
   const showToast = (message) => {
     alert(message);
+  };
+
+  const redirectIfPaymentIsRecorded = async (reference) => {
+    try {
+      const response = await fetch("/api/bookings", { credentials: "same-origin", cache: "no-store" });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success !== true) return false;
+      const savedBooking = findPaidBookingByReference(payload.data?.bookings, reference);
+      if (!savedBooking) return false;
+
+      clearUnknownPaymentOutcome(prebookResult?.id, getPaymentOutcomeStorage());
+      paymentOutcomeUnknown.current = false;
+      router.replace(`/booking-confirmation?reference=${encodeURIComponent(reference)}`);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const addTag = (tag) => {
@@ -328,7 +373,7 @@ function CheckoutForm({ profile }) {
     setFlowError("");
     setPaymentResult(null);
     try {
-      const payload = buildBookingPayload({ firstName, lastName, email, phone }, roomGuests, prebookResult.rooms);
+      const payload = buildBookingPayload({ firstName, lastName, email, phone }, roomGuests, prebookResult.rooms, whatsappCoord);
 
       // A hold whose terms changed at the supplier must be accepted before it
       // can be booked; pressing this button is the guest's acceptance.
@@ -369,6 +414,7 @@ function CheckoutForm({ profile }) {
         description: hotel?.name || "Hotel reservation",
         prefill: { name: `${firstName.trim()} ${lastName.trim()}`, email: email.trim(), contact: payload.holder.phone },
         handler: async (result) => {
+          if (!canProcessVerificationCallback(verificationStarted.current)) return;
           verificationStarted.current = true;
           setFlowState("verifying_payment");
           const controller = new AbortController();
@@ -387,6 +433,7 @@ function CheckoutForm({ profile }) {
             const verifyData = readApiResult(verifyResponse, await verifyResponse.json(), "Payment verification failed.");
             const verifiedPayment = verifyData.payment;
             if (!verifiedPayment || typeof verifiedPayment.verified !== "boolean") {
+              if (await redirectIfPaymentIsRecorded(booking.reference)) return;
               paymentOutcomeUnknown.current = true;
               flowLock.current = true;
               markUnknownPaymentOutcome(prebookResult.id, getPaymentOutcomeStorage());
@@ -402,13 +449,11 @@ function CheckoutForm({ profile }) {
             // Payment is verified: show the confirmation page. replace() keeps
             // Back from returning to the payment step.
             if (["booking_confirmed", "supplier_pending", "needs_review"].includes(resultState)) {
-              const confirmation = new URLSearchParams({ reference: booking.reference });
-              const code = verifiedPayment.supplierBooking?.confirmation?.hotelConfirmationCode;
-              if (code) confirmation.set("code", code);
-              router.replace(`/booking-confirmation?${confirmation.toString()}`);
+              router.replace(`/booking-confirmation?reference=${encodeURIComponent(booking.reference)}`);
             }
             if (verifiedPayment.verified !== true) setFlowError("The payment was not verified. You can try again.");
           } catch (error) {
+            if (await redirectIfPaymentIsRecorded(booking.reference)) return;
             paymentOutcomeUnknown.current = true;
             flowLock.current = true;
             markUnknownPaymentOutcome(prebookResult.id, getPaymentOutcomeStorage());
@@ -419,11 +464,11 @@ function CheckoutForm({ profile }) {
             if (!paymentOutcomeUnknown.current) flowLock.current = false;
           }
         },
-        modal: { ondismiss: () => { if (verificationStarted.current || paymentOutcomeUnknown.current) return; setFlowState("payment_failed"); setFlowError("Payment was not completed. You can safely try again."); flowLock.current = false; } },
+        modal: { ondismiss: () => { if (!shouldHandleCheckoutFailure(verificationStarted.current, paymentOutcomeUnknown.current)) return; setFlowState("payment_failed"); setFlowError("Payment was not completed. You can safely try again."); flowLock.current = false; } },
         theme: { color: "#8b5e3c" },
       });
       checkout.on("payment.failed", (failure) => {
-        if (verificationStarted.current || paymentOutcomeUnknown.current) return;
+        if (!shouldHandleCheckoutFailure(verificationStarted.current, paymentOutcomeUnknown.current)) return;
         setFlowState("payment_failed");
         setFlowError(failure?.error?.description || "Payment failed. Please try again.");
         flowLock.current = false;
@@ -663,17 +708,20 @@ function CheckoutForm({ profile }) {
                 WhatsApp coordination
               </p>
               <p className="text-[11px] text-text-secondary">
-                Receive booking-related updates
+                Save your consent preference for this booking. WhatsApp messages are not currently sent.
               </p>
             </div>
 
             <input
               type="checkbox"
               checked={whatsappCoord}
-              onChange={() => setWhatsappCoord(!whatsappCoord)}
+              onChange={updateWhatsAppPreference}
+              disabled={whatsappPreferenceSaving}
+              aria-describedby={whatsappPreferenceError ? "whatsapp-consent-error" : undefined}
               className="accent-primary w-4 h-4"
             />
           </label>
+          {whatsappPreferenceError && <p id="whatsapp-consent-error" role="alert" className="text-xs text-error-700">{whatsappPreferenceError}</p>}
 
           {/* Primary guest per room: kept next to the payment button */}
           {prebookResult && Array.isArray(prebookResult.rooms) && (
@@ -890,12 +938,12 @@ function CheckoutForm({ profile }) {
 }
 
 function CheckoutContent() {
-  const { profile } = useUser();
+  const { profile, reloadProfile } = useUser();
   // Re-prefill guest details when the signed-in account changes. These are the
   // fields UserContext provides.
   const profileKey = [profile?.email, profile?.fullName, profile?.phone].join(":");
 
-  return <CheckoutForm key={profileKey} profile={profile} />;
+  return <CheckoutForm key={profileKey} profile={profile} onWhatsAppPreferenceSaved={reloadProfile} />;
 }
 
 export default function CheckoutPage() {

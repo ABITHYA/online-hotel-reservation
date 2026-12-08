@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   isReviewEligibleBooking,
   isUuid,
+  buildPendingReview,
   mapAdminReview,
+  mapAdminReviews,
   mapOwnReview,
   mapPublicReview,
+  mapPublicReviews,
   validateReviewInput,
 } from "../src/lib/services/reviews/reviews-data.mjs";
 
@@ -55,6 +58,24 @@ test("only the owner of a confirmed booking is eligible to review it", () => {
   assert.equal(isReviewEligibleBooking(null, userId), false);
 });
 
+test("new review records explicitly use pending moderation and server-owned relations", () => {
+  assert.deepEqual(buildPendingReview({
+    userId,
+    booking: { id: bookingId, hotel_id: hotelId },
+    rating: 5,
+    title: "Great stay",
+    body: "The room was clean and the staff were kind.",
+  }), {
+    user_id: userId,
+    hotel_id: hotelId,
+    booking_id: bookingId,
+    rating: 5,
+    title: "Great stay",
+    body: "The room was clean and the staff were kind.",
+    status: "pending",
+  });
+});
+
 test("customer review mapping includes its moderation state while public mapping omits it", () => {
   const row = {
     id: "review-id",
@@ -78,6 +99,8 @@ test("customer review mapping includes its moderation state while public mapping
   });
   assert.equal(Object.hasOwn(mapPublicReview(row), "status"), false);
   assert.equal(Object.hasOwn(mapPublicReview(row), "user_id"), false);
+  assert.deepEqual(mapPublicReviews([row, { ...row, status: "published", id: "published" }, { ...row, status: "rejected", id: "rejected" }]).map((review) => review.id), ["published"]);
+  assert.deepEqual(mapAdminReviews([row, { ...row, status: "published", id: "published" }, { ...row, status: "rejected", id: "rejected" }]).map((review) => review.id), [row.id, "published", "rejected"]);
 });
 
 test("admin review mapping uses existing related hotel and booking fields", () => {
@@ -89,6 +112,7 @@ test("admin review mapping uses existing related hotel and booking fields", () =
     status: "pending",
     hotel: { name: "Harbor House" },
     booking: { reference: "SL-123" },
+    customer: { full_name: "Example Customer" },
   }), {
     id: "review-id",
     rating: 3,
@@ -97,6 +121,18 @@ test("admin review mapping uses existing related hotel and booking fields", () =
     status: "pending",
     createdAt: null,
     hotelName: "Harbor House",
+    customerName: "Example Customer",
     bookingReference: "SL-123",
   });
+});
+
+test("admin review mapping keeps submitted reviews visible across moderation statuses", () => {
+  const rows = ["pending", "published", "rejected"].map((status) => ({
+    id: status,
+    status,
+    rating: 4,
+    title: "Good stay",
+    body: "A sufficiently long review.",
+  }));
+  assert.deepEqual(mapAdminReviews(rows).map((review) => review.status), ["pending", "published", "rejected"]);
 });

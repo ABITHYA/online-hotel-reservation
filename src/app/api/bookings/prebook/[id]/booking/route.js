@@ -26,6 +26,7 @@ export async function POST(request, { params }) {
       prebookId,
       holder: input.holder,
       guests: input.guests,
+      whatsappCoordinationConsent: input.whatsappCoordinationConsent === true,
     });
 
     return ok({ booking: result.booking, reused: !result.created }, result.created ? 201 : 200);

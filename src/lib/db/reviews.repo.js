@@ -4,10 +4,13 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { AppError } from "@/lib/utils/errors";
 
 const OWN_COLUMNS = "id, user_id, hotel_id, booking_id, rating, title, body, status, created_at";
-const ADMIN_COLUMNS = "id, hotel_id, booking_id, rating, title, body, status, created_at, hotel:hotels(name), booking:bookings(reference)";
+const ADMIN_COLUMNS = "id, user_id, hotel_id, booking_id, rating, title, body, status, created_at, hotel:hotels(name), booking:bookings(reference), customer:profiles(full_name)";
 
 function dbError(error, message) {
   console.error("[db:reviews]", error.code, error.message);
+  if (["42501", "42703", "42P01", "PGRST204", "PGRST205"].includes(error.code)) {
+    return new AppError("REVIEWS_MIGRATION_REQUIRED", "Review moderation storage is not set up correctly. Verify the Phase 14 and Phase 20 database migrations.", 503);
+  }
   return new AppError("DB_ERROR", message, 500);
 }
 
@@ -45,13 +48,12 @@ export async function createReview(row) {
   return data;
 }
 
-export async function listPendingReviews() {
+export async function listAdminReviews() {
   const { data, error } = await getSupabaseAdmin()
     .from("reviews")
     .select(ADMIN_COLUMNS)
-    .eq("status", "pending")
-    .order("created_at", { ascending: true });
-  if (error) throw dbError(error, "Could not load reviews for moderation");
+    .order("created_at", { ascending: false });
+  if (error) throw dbError(error, "Could not load reviews for administration");
   return Array.isArray(data) ? data : [];
 }
 

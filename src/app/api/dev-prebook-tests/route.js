@@ -36,21 +36,25 @@ export async function GET() {
     check("crypto: a different row/column (AAD) is rejected", codeOf(() => decryptField(enc, "prebooks|transaction_id|row-2")) === "DECRYPT_FAILED");
     check("crypto: hash is stable and value-specific", hashField("a") === hashField("a") && hashField("a") !== hashField("b") && hashField("a").length === 64);
 
-    const fixture = { data: { prebookId: "pb-1", transactionId: "tx-1", secretKey: "sk-1", nested: { clientSecret: "cs-1", keep: 5 } } };
+    const fixture = { data: { prebookId: "pb-1", transactionId: "tx-1", secretKey: "sk-1", price: 100, currency: "INR", nested: { clientSecret: "cs-1", keep: 5 } } };
     const clean = sanitizeResponse(fixture);
     check("sanitize: removes secretKey, transactionId and secrets anywhere",
       !JSON.stringify(clean).includes("sk-1") && !JSON.stringify(clean).includes("tx-1") && !JSON.stringify(clean).includes("cs-1") && clean.data.nested.keep === 5);
     check("findString: finds a nested key", findString(fixture, "prebookId") === "pb-1");
     const n = normalizePrebookResponse(fixture);
-    check("normalize: extracts ids and keeps them out of the stored copy",
-      n.prebookId === "pb-1" && n.transactionId === "tx-1" && n.secretKey === "sk-1" && !JSON.stringify(n.sanitized).includes("sk-1") && n.terms === null);
+    check("normalize: extracts ids and verified price terms while keeping secrets out of the stored copy",
+      n.prebookId === "pb-1" && n.transactionId === "tx-1" && n.secretKey === "sk-1" && !JSON.stringify(n.sanitized).includes("sk-1") && n.terms?.total === 100 && n.terms?.currency === "INR");
     check("normalize: an error object in a 200 body is OFFER_UNAVAILABLE", codeOf(() => normalizePrebookResponse({ error: { code: 2001 } })) === "OFFER_UNAVAILABLE");
     check("normalize: no prebookId is SUPPLIER_INVALID_RESPONSE", codeOf(() => normalizePrebookResponse({ data: {} })) === "SUPPLIER_INVALID_RESPONSE");
     check("normalize: non-object is SUPPLIER_INVALID_RESPONSE", codeOf(() => normalizePrebookResponse("x")) === "SUPPLIER_INVALID_RESPONSE");
     check("readPath: dotted and indexed paths", readPath({ a: { b: [{ c: 7 }] } }, "a.b[0].c") === 7 && readPath({}, "x.y") === undefined);
-    const wired = normalizePrebookResponse({ prebookId: "p", data: { price: 1000, cur: "INR" } }, { total: "data.price", currency: "data.cur" });
-    check("normalize: reads the price when the paths are wired", wired.terms?.total === 1000 && wired.terms?.currency === "INR");
-    check("compare: disabled when the paths are not wired", comparePrebookTerms(snapshot, null).verified === false);
+    const wired = normalizePrebookResponse({ data: { prebookId: "p", price: 1000, currency: "INR" } });
+    check("normalize: reads the verified price and currency paths", wired.terms?.total === 1000 && wired.terms?.currency === "INR");
+    check("normalize: missing or invalid price terms fail closed",
+      codeOf(() => normalizePrebookResponse({ data: { prebookId: "p", price: "1000", currency: "INR" } })) === "SUPPLIER_INVALID_RESPONSE" &&
+      codeOf(() => normalizePrebookResponse({ data: { prebookId: "p", price: 1000, currency: "" } })) === "SUPPLIER_INVALID_RESPONSE");
+    check("compare: missing or invalid terms are not verified",
+      comparePrebookTerms(snapshot, null).verified === false && comparePrebookTerms(snapshot, { total: 1000, currency: null }).verified === false);
     check("compare: same price is verified, no changes", JSON.stringify(comparePrebookTerms(snapshot, { total: 1000, currency: "INR" })) === '{"verified":true,"changes":[]}');
     check("compare: a different price is reported", comparePrebookTerms(snapshot, { total: 1100, currency: "INR" }).changes.includes("price"));
     check("compare: a different currency is reported", comparePrebookTerms(snapshot, { total: 1000, currency: "USD" }).changes.includes("currency"));

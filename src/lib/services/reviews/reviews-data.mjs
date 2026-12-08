@@ -42,6 +42,18 @@ export function isReviewEligibleBooking(booking, userId) {
   );
 }
 
+export function buildPendingReview({ userId, booking, rating, title, body }) {
+  return {
+    user_id: userId,
+    hotel_id: booking.hotel_id,
+    booking_id: booking.id,
+    rating,
+    title,
+    body,
+    status: "pending",
+  };
+}
+
 export function mapOwnReview(row) {
   return {
     id: row?.id ?? null,
@@ -70,7 +82,7 @@ export function mapPublicReview(row) {
 }
 
 export function mapPublicReviews(rows) {
-  return Array.isArray(rows) ? rows.map(mapPublicReview) : [];
+  return Array.isArray(rows) ? rows.filter((row) => row?.status === "published").map(mapPublicReview) : [];
 }
 
 function related(value) {
@@ -78,6 +90,7 @@ function related(value) {
 }
 
 export function mapAdminReview(row) {
+  const customer = related(row?.customer);
   return {
     id: row?.id ?? null,
     rating: row?.rating ?? null,
@@ -86,6 +99,7 @@ export function mapAdminReview(row) {
     status: row?.status ?? "pending",
     createdAt: row?.created_at ?? null,
     hotelName: related(row?.hotel)?.name ?? "Hotel unavailable",
+    customerName: customer?.full_name ?? "Customer unavailable",
     bookingReference: related(row?.booking)?.reference ?? null,
   };
 }

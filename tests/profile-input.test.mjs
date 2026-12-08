@@ -9,6 +9,19 @@ test("profile updates trim allowed values and clear an empty phone", () => {
   });
 });
 
+test("profile WhatsApp consent accepts and persists only explicit booleans", () => {
+  assert.deepEqual(validateProfileUpdate({ whatsapp_notifications_enabled: true }), {
+    ok: true,
+    updates: { whatsapp_notifications_enabled: true },
+  });
+  assert.deepEqual(validateProfileUpdate({ whatsapp_notifications_enabled: false }), {
+    ok: true,
+    updates: { whatsapp_notifications_enabled: false },
+  });
+  assert.equal(validateProfileUpdate({ whatsapp_notifications_enabled: "true" }).ok, false);
+  assert.equal(validateProfileUpdate({ whatsapp_notifications_enabled: null }).ok, false);
+});
+
 test("profile updates reject client-supplied identity and role fields", () => {
   for (const input of [
     { id: "another-user", full_name: "Ada Lovelace" },

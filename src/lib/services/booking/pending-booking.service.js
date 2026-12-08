@@ -76,7 +76,7 @@ function toPublicBooking(booking) {
   };
 }
 
-export async function createPendingBookingFromPrebook({ user, prebookId, holder: holderInput, guests: guestsInput }) {
+export async function createPendingBookingFromPrebook({ user, prebookId, holder: holderInput, guests: guestsInput, whatsappCoordinationConsent = false }) {
   if (!user?.id) throw new AppError("UNAUTHENTICATED", "Please sign in to continue", 401);
   const prebook = await getOwnedPrebook(prebookId, user);
 
@@ -131,6 +131,7 @@ export async function createPendingBookingFromPrebook({ user, prebookId, holder:
     holder_email: holder.email,
     holder_phone: holder.phone,
     guests,
+    whatsapp_coordination_consent: whatsappCoordinationConsent === true,
     amount: price.charge,
     currency: price.currency,
     price_basis: CURRENT_PRICE_BASIS,

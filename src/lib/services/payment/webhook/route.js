@@ -11,32 +11,16 @@ import {
   confirmBookingPayment,
   markPaymentFailed,
 } from "@/lib/db/payments.repo";
+import { applyBookingRefundWebhook } from "@/lib/db/bookingRefunds.repo";
 import { getBookingById } from "@/lib/db/bookings.repo";
 import { createSupplierBooking } from "@/lib/services/booking/supplier-booking.service";
+import { verifyRazorpayWebhookSignature } from "@/lib/services/payment/webhook-security.mjs";
+import { refundWebhookStatus } from "@/lib/services/payment/refund-workflow.mjs";
 
 import { AppError } from "@/lib/utils/errors";
 import { ok, fail } from "@/lib/utils/response";
 
 export const dynamic = "force-dynamic";
-
-function verifyWebhookSignature(body, signature, secret) {
-  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) {
-    return false;
-  }
-
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(body)
-    .digest("hex");
-
-  const receivedBuffer = Buffer.from(signature, "hex");
-  const expectedBuffer = Buffer.from(expected, "hex");
-
-  return (
-    receivedBuffer.length === expectedBuffer.length &&
-    crypto.timingSafeEqual(receivedBuffer, expectedBuffer)
-  );
-}
 
 export async function POST(request) {
   let eventId;
@@ -57,7 +41,7 @@ export async function POST(request) {
     const signature = request.headers.get("x-razorpay-signature");
     eventId = request.headers.get("x-razorpay-event-id");
 
-    if (!verifyWebhookSignature(rawBody, signature, secret)) {
+    if (!verifyRazorpayWebhookSignature(rawBody, signature, secret)) {
       throw new AppError(
         "INVALID_SIGNATURE",
         "Webhook signature verification failed",
@@ -168,6 +152,28 @@ export async function POST(request) {
           description: payment.error_description,
           paymentId: payment.id,
         });
+      }
+
+      if (event === "refund.processed" || event === "refund.failed") {
+        const refund = eventPayload.refund?.entity;
+        const status = refundWebhookStatus(event, refund);
+        if (
+          !status ||
+          typeof refund.id !== "string" || !refund.id.trim() ||
+          typeof refund.payment_id !== "string" || !refund.payment_id.trim() ||
+          !Number.isSafeInteger(refund.amount) || refund.amount <= 0 ||
+          typeof refund.currency !== "string" || refund.currency.trim().length !== 3
+        ) {
+          throw new Error("Refund event details are incomplete or inconsistent");
+        }
+        const matched = await applyBookingRefundWebhook({
+          refundId: refund.id,
+          paymentId: refund.payment_id,
+          amountPaise: refund.amount,
+          currency: refund.currency.trim().toUpperCase(),
+          status,
+        });
+        if (!matched) throw new Error("Refund event did not match a local refund record");
       }
 
       const completed = await markWebhookProcessed(eventId, processingToken);

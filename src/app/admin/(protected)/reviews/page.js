@@ -90,21 +90,21 @@ export default function AdminReviewsPage() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Administration</p>
           <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-on-surface sm:text-4xl">Review moderation</h1>
-          <p className="mt-2 text-sm text-text-secondary">Approve customer reviews for public display or reject them.</p>
+          <p className="mt-2 text-sm text-text-secondary">Review submitted feedback and moderate items still awaiting approval.</p>
         </div>
         <button type="button" onClick={retry} className="rounded-xl border border-border-muted/60 bg-surface-card px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-sand">Refresh</button>
       </header>
 
       {errorMessage && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{errorMessage}</p>}
-      {status === "loading" && <p className="rounded-2xl bg-surface-card p-6 text-sm text-text-secondary" aria-live="polite">Loading pending reviews…</p>}
+      {status === "loading" && <p className="rounded-2xl bg-surface-card p-6 text-sm text-text-secondary" aria-live="polite">Loading reviews…</p>}
       {status === "error" && (
         <div className="rounded-2xl bg-surface-card p-6 text-sm text-text-secondary">
-          <p>Pending reviews could not be loaded.</p>
+          <p>Reviews could not be loaded.</p>
           <button type="button" onClick={retry} className="mt-3 font-semibold text-primary hover:underline">Try again</button>
         </div>
       )}
       {status === "ready" && reviews.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-border-muted bg-surface-card p-8 text-center text-sm text-text-secondary">There are no reviews awaiting moderation.</div>
+        <div className="rounded-2xl border border-dashed border-border-muted bg-surface-card p-8 text-center text-sm text-text-secondary">There are no submitted reviews.</div>
       )}
       {status === "ready" && reviews.length > 0 && (
         <div className="space-y-4">
@@ -113,9 +113,10 @@ export default function AdminReviewsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-serif text-lg font-semibold text-on-surface">{review.hotelName}</h2>
+                  <p className="mt-1 text-xs text-text-secondary">Customer: {review.customerName}</p>
                   <p className="mt-1 text-xs text-text-secondary">Booking {review.bookingReference || "reference unavailable"}</p>
                 </div>
-                <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Pending</span>
+                <span className={`rounded-full px-3 py-1 text-xs font-bold ${review.status === "pending" ? "bg-amber-50 text-amber-800" : "bg-surface-sand text-text-secondary"}`}>{review.status}</span>
               </div>
               <p className="mt-4 text-lg tracking-wide text-amber-500" aria-label={`${review.rating} out of 5 stars`}>
                 {"★".repeat(review.rating)}<span className="text-border-muted">{"☆".repeat(5 - review.rating)}</span>
@@ -123,14 +124,14 @@ export default function AdminReviewsPage() {
               <h3 className="mt-1 font-semibold text-on-surface">{review.title}</h3>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-text-secondary">{review.body}</p>
               {review.createdAt && <p className="mt-3 text-xs text-text-secondary">Submitted {new Date(review.createdAt).toLocaleString("en-IN")}</p>}
-              <div className="mt-5 flex flex-wrap gap-3 border-t border-border-muted/50 pt-4">
+              {review.status === "pending" && <div className="mt-5 flex flex-wrap gap-3 border-t border-border-muted/50 pt-4">
                 <button type="button" disabled={updatingId === review.id} onClick={() => moderate(review.id, "published")} className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60">
                   {updatingId === review.id ? "Saving…" : "Publish"}
                 </button>
                 <button type="button" disabled={updatingId === review.id} onClick={() => moderate(review.id, "rejected")} className="rounded-xl border border-border-muted/60 px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-sand disabled:opacity-60">
                   Reject
                 </button>
-              </div>
+              </div>}
             </article>
           ))}
         </div>

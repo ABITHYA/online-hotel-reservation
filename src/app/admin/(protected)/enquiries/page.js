@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-const STATUS_OPTIONS = [["", "All statuses"], ["new", "New"], ["in_progress", "In Progress"], ["resolved", "Resolved"]];
+const STATUS_OPTIONS = [["", "All statuses"], ["open", "Open"], ["awaiting_customer", "Awaiting customer"], ["resolved", "Resolved"]];
 
 async function fetchEnquiries(page, status, search) {
   const params = new URLSearchParams({ page: String(page), limit: "25" });

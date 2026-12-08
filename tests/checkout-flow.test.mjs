@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildBookingPayload, buildCheckoutQuery, canStartPaymentAttempt, getCheckoutResultState, hasUnknownPaymentOutcome, markUnknownPaymentOutcome, normalizeIndianPhone, readApiResult } from "../src/app/checkout/checkout-flow.mjs";
+import { buildBookingPayload, buildCheckoutQuery, canProcessVerificationCallback, canStartPaymentAttempt, findPaidBookingByReference, getCheckoutResultState, hasUnknownPaymentOutcome, markUnknownPaymentOutcome, normalizeIndianPhone, readApiResult, shouldHandleCheckoutFailure } from "../src/app/checkout/checkout-flow.mjs";
 
 const holder = { firstName: "Alex", lastName: "Lee", email: "alex@example.com", phone: "9876543210" };
 const rooms = [{ occupancyNumber: 1 }, { occupancyNumber: 2 }];
@@ -59,7 +59,14 @@ test("booking payload has holder and one correctly numbered guest per room", () 
       { occupancyNumber: 1, firstName: "Alex", lastName: "Lee", email: "alex@example.com" },
       { occupancyNumber: 2, firstName: "Sam", lastName: "Lee", email: "sam@example.com" },
     ],
+    whatsappCoordinationConsent: false,
   });
+});
+
+test("booking payload preserves checked and unchecked WhatsApp consent explicitly", () => {
+  assert.equal(buildBookingPayload(holder, guests, rooms, true).whatsappCoordinationConsent, true);
+  assert.equal(buildBookingPayload(holder, guests, rooms, false).whatsappCoordinationConsent, false);
+  assert.equal(buildBookingPayload(holder, guests, rooms, "true").whatsappCoordinationConsent, false);
 });
 
 test("actual non-sequential occupancy numbers are preserved", () => {
@@ -103,6 +110,24 @@ test("payment attempts remain blocked while outcome is unresolved", () => {
   markUnknownPaymentOutcome("prebook-1", localStorage);
   assert.equal(hasUnknownPaymentOutcome("prebook-1", localStorage), true);
   assert.equal(canStartPaymentAttempt("idle", false, hasUnknownPaymentOutcome("prebook-1", localStorage)), false);
+});
+
+test("duplicate Razorpay success callbacks are processed only once in the browser", () => {
+  assert.equal(canProcessVerificationCallback(false), true);
+  assert.equal(canProcessVerificationCallback(true), false);
+});
+
+test("closing Checkout is a failure only before verification starts", () => {
+  assert.equal(shouldHandleCheckoutFailure(false, false), true);
+  assert.equal(shouldHandleCheckoutFailure(true, false), false);
+  assert.equal(shouldHandleCheckoutFailure(false, true), false);
+});
+
+test("owner-scoped payment read-back detects delayed verification without trusting callback data", () => {
+  const booking = { reference: "SL-123", paymentStatus: "paid", bookingStatus: "confirming" };
+  assert.equal(findPaidBookingByReference([booking], "SL-123"), booking);
+  assert.equal(findPaidBookingByReference([{ ...booking, paymentStatus: "unpaid" }], "SL-123"), null);
+  assert.equal(findPaidBookingByReference([booking], "SL-OTHER"), null);
 });
 
 test("Indian phone numbers normalize local, prefixed and trunk-zero inputs", () => {

@@ -21,6 +21,7 @@ test("booking history query always filters by the authenticated owner", () => {
   assert.deepEqual(calls[2], ["eq", "user_id", "authenticated-user"]);
   assert.deepEqual(calls[3], ["order", "created_at", { ascending: false }]);
   assert.match(calls[1][1], /hotel:hotels\(name\)/);
+  assert.match(calls[1][1], /payments\(razorpay_payment_id,status\)/);
   assert.doesNotMatch(calls[1][1], /holder_email|supplier_booking_id|supplier_prebook_id/);
 });
 
@@ -46,6 +47,7 @@ test("database bookings map to the public history display model", () => {
     amount: "12500.00",
     currency: "INR",
     payment_status: "paid",
+    payments: [{ status: "paid", razorpay_payment_id: "pay_verified_123" }],
     status: "confirmed",
     supplier_booking_id: "must-not-be-exposed",
     holder_email: "private@example.com",
@@ -68,6 +70,7 @@ test("database bookings map to the public history display model", () => {
     amount: 12500,
     currency: "INR",
     paymentStatus: "paid",
+    paymentId: "pay_verified_123",
     bookingStatus: "confirmed",
   });
   assert.equal(Object.hasOwn(mapped, "supplier_booking_id"), false);
@@ -79,5 +82,15 @@ test("history mapping tolerates absent rows and hotel relations", () => {
   const [mapped] = mapBookingHistoryRows([{ hotel: null, amount: "not-a-number" }]);
   assert.equal(mapped.hotelName, "Hotel details unavailable");
   assert.equal(mapped.amount, null);
+  assert.equal(mapped.paymentId, null);
   assert.deepEqual(mapped.primaryGuests, []);
+});
+
+test("history exposes a payment ID only for one paid payment record", () => {
+  const base = { payment_status: "paid" };
+  assert.equal(mapBookingHistoryRow({ ...base, payments: [{ status: "created", razorpay_payment_id: "pay_open" }] }).paymentId, null);
+  assert.equal(mapBookingHistoryRow({ ...base, payments: [
+    { status: "paid", razorpay_payment_id: "pay_one" },
+    { status: "paid", razorpay_payment_id: "pay_two" },
+  ] }).paymentId, null);
 });

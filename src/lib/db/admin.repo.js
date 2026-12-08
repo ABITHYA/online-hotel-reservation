@@ -2,13 +2,15 @@ import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { AppError } from "@/lib/utils/errors";
-import { isMissingReviewsTableError } from "@/lib/services/admin/admin-data.mjs";
-
-const BOOKING_COLUMNS = [
-  "id,reference,check_in,check_out,adults,children_ages,rooms_count,status,payment_status,created_at",
-  "hotel:hotels(name)",
-  "customer:profiles(full_name)",
-].join(",");
+import {
+  ADMIN_BOOKING_COLUMNS,
+  ADMIN_DASHBOARD_BOOKING_COLUMNS,
+  adminHotelsListQuery,
+  adminRoomsListQuery,
+  isMissingBookingRefundsTableError,
+  isMissingReviewsTableError,
+} from "@/lib/services/admin/admin-data.mjs";
+import { adminCustomerBookingsQuery, adminCustomerProfileQuery } from "@/lib/services/admin/admin-customer-detail.mjs";
 
 function check(error, message) {
   if (error) {
@@ -33,7 +35,7 @@ export async function getAdminDashboardData() {
     countRows("bookings", "status", "pending_payment"),
     countRows("bookings", "status", "confirming"),
     getSupabaseAdmin().from("reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    getSupabaseAdmin().from("bookings").select(BOOKING_COLUMNS).order("created_at", { ascending: false }).limit(8),
+    getSupabaseAdmin().from("bookings").select(ADMIN_DASHBOARD_BOOKING_COLUMNS).order("created_at", { ascending: false }).limit(8),
     readAdminEnquirySummary(),
   ]);
 
@@ -65,8 +67,8 @@ async function readAdminEnquirySummary() {
   const client = getSupabaseAdmin();
   const [total, fresh, progress, resolved, recent] = await Promise.all([
     client.from("enquiries").select("id", { count: "exact", head: true }),
-    client.from("enquiries").select("id", { count: "exact", head: true }).eq("status", "new"),
-    client.from("enquiries").select("id", { count: "exact", head: true }).eq("status", "in_progress"),
+    client.from("enquiries").select("id", { count: "exact", head: true }).in("status", ["new", "open"]),
+    client.from("enquiries").select("id", { count: "exact", head: true }).in("status", ["in_progress", "awaiting_customer"]),
     client.from("enquiries").select("id", { count: "exact", head: true }).eq("status", "resolved"),
     client.from("enquiries").select("id,name,email,subject,enquiry_type,status,created_at").order("created_at", { ascending: false }).limit(5),
   ]);
@@ -85,21 +87,68 @@ async function readAdminEnquirySummary() {
 export async function listAdminUsers({ offset, limit }) {
   const { data, count, error } = await getSupabaseAdmin()
     .from("profiles")
-    .select("email,full_name,role,created_at", { count: "exact" })
+    .select("id,email,full_name,role,created_at", { count: "exact" })
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
   check(error, "Could not load users");
   return { rows: data ?? [], total: count ?? 0 };
 }
 
+export async function getAdminCustomerById(id) {
+  const { data, error } = await adminCustomerProfileQuery(getSupabaseAdmin(), id);
+  check(error, "Could not load customer profile");
+  return data ?? null;
+}
+
+export async function listAdminCustomerBookings(userId) {
+  const { data, error } = await adminCustomerBookingsQuery(getSupabaseAdmin(), userId);
+  check(error, "Could not load customer booking history");
+  return data ?? [];
+}
+
+export async function listAdminHotels(pagination) {
+  const { data, count, error } = await adminHotelsListQuery(getSupabaseAdmin(), pagination);
+  check(error, "Could not load hotels");
+  return { rows: data ?? [], total: count ?? 0 };
+}
+
+export async function listAdminRooms(pagination) {
+  const { data, count, error } = await adminRoomsListQuery(getSupabaseAdmin(), pagination);
+  check(error, "Could not load rooms");
+  return { rows: data ?? [], total: count ?? 0 };
+}
+
 export async function listAdminBookings({ offset, limit, status = null }) {
-  let query = getSupabaseAdmin()
+  const client = getSupabaseAdmin();
+  let query = client
     .from("bookings")
-    .select(BOOKING_COLUMNS, { count: "exact" })
+    .select(ADMIN_BOOKING_COLUMNS, { count: "exact" })
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
   if (status) query = query.eq("status", status);
   const { data, count, error } = await query;
   check(error, "Could not load bookings");
-  return { rows: data ?? [], total: count ?? 0 };
+
+  const rows = data ?? [];
+  if (rows.length === 0) return { rows, total: count ?? 0 };
+
+  // Keep optional refund storage out of the required bookings query. When the
+  // Phase 17 table is present, attach its summary; when it is absent, bookings
+  // still load and the refund endpoint remains responsible for enforcing its
+  // own schema and eligibility checks.
+  const refundResult = await client
+    .from("booking_refunds")
+    .select("booking_id,id,amount_paise,currency,status,failure_code,failure_description")
+    .in("booking_id", rows.map((row) => row.id));
+  if (refundResult.error && !isMissingBookingRefundsTableError(refundResult.error)) {
+    check(refundResult.error, "Could not load booking refund summaries");
+  }
+
+  const refundsByBookingId = new Map(
+    (refundResult.data ?? []).map((refund) => [refund.booking_id, refund])
+  );
+  return {
+    rows: rows.map((row) => ({ ...row, refund: refundsByBookingId.get(row.id) ?? null })),
+    total: count ?? 0,
+  };
 }

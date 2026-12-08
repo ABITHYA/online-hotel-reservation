@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { getCurrentUser } from "@/lib/auth/session";
 import { createEnquiry } from "@/lib/db/enquiries.repo";
 import { AppError } from "@/lib/utils/errors";
 import { rateLimit, getClientIp } from "@/lib/security/rateLimit";
@@ -69,7 +70,18 @@ export async function POST(request) {
       throw new AppError("INVALID_CONTACT_MESSAGE", "Check the required fields, email, phone number, and message, then try again.", 400);
     }
 
-    const enquiry = await createEnquiry({ name, email, phone, subject, enquiry_type: enquiryType, booking_id: bookingId, message });
+    let customer = null;
+    try { customer = await getCurrentUser(); } catch { /* Enquiry submission also supports guests. */ }
+    const enquiry = await createEnquiry({
+      user_id: customer?.id ?? null,
+      name,
+      email: customer?.email || email,
+      phone,
+      subject,
+      enquiry_type: enquiryType,
+      booking_id: bookingId,
+      message,
+    }, { authenticatedCustomer: Boolean(customer) });
     const notificationSent = await notifySupport(enquiry);
     return ok({ submissionId: enquiry.id, received: true, notificationSent });
   } catch (error) {

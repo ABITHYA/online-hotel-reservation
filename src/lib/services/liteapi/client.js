@@ -1,6 +1,7 @@
 import "server-only";
 import { AppError } from "@/lib/utils/errors";
 import { getLiteapiConfig } from "./config";
+import { makeLiteapiDiagnosticRequest, redactDiagnosticBody, redactDiagnosticText } from "./diagnostics.mjs";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 
@@ -48,12 +49,17 @@ export async function liteapiRequest({
   body,
   service = "search", // "book" uses LITEAPI_BOOK_BASE_URL, if the docs say booking has its own host
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  diagnostics = false,
 }) {
   const cfg = getLiteapiConfig();
   const base = service === "book" ? cfg.bookBaseUrl : cfg.baseUrl;
   if (!base) throw new AppError("CONFIG_MISSING", "Hotel supplier is not configured", 500);
 
   const url = buildUrl(base, path, query);
+  const diagnosticRequest = diagnostics ? makeLiteapiDiagnosticRequest(url, cfg.apiKey) : null;
+  if (diagnosticRequest) {
+    console.info(`[liteapi:${diagnostics}] request`, { method, ...diagnosticRequest });
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -73,17 +79,22 @@ export async function liteapiRequest({
     });
     text = await res.text();
   } catch (e) {
+    if (diagnosticRequest) {
+      console.error(`[liteapi:${diagnostics}] network exception`, {
+        request: diagnosticRequest,
+        error: redactDiagnosticText(e?.cause?.message || e?.message || e?.name || "Network error"),
+      });
+    }
     if (e?.name === "AbortError") {
       throw new AppError("SUPPLIER_TIMEOUT", "Hotel supplier took too long to respond", 504);
     }
     console.error("[liteapi] network error", {
-  method,
-  path,
-  name: e?.name,
-  code: e?.code,
-  causeCode: e?.cause?.code,
-  causeMessage: e?.cause?.message,
-});
+      method,
+      path,
+      name: e?.name,
+      code: e?.code,
+      causeCode: e?.cause?.code,
+    });
     throw new AppError("SUPPLIER_UNREACHABLE", "Could not reach the hotel supplier", 502);
   } finally {
     clearTimeout(timer);
@@ -96,6 +107,13 @@ export async function liteapiRequest({
     } catch {
       data = null;
     }
+  }
+
+  if (diagnosticRequest) {
+    console.info(`[liteapi:${diagnostics}] upstream response`, {
+      status: res.status,
+      body: redactDiagnosticBody(data ?? text),
+    });
   }
 
   if (!res.ok) throw mapStatus(res.status, data);

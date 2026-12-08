@@ -1,4 +1,4 @@
-const PROFILE_FIELDS = new Set(["full_name", "phone"]);
+const PROFILE_FIELDS = new Set(["full_name", "phone", "whatsapp_notifications_enabled"]);
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /** Validate and sanitize the only profile fields customers may update. */
@@ -48,8 +48,15 @@ export function validateProfileUpdate(input) {
     updates.phone = phone || null;
   }
 
+  if (Object.hasOwn(input, "whatsapp_notifications_enabled")) {
+    if (typeof input.whatsapp_notifications_enabled !== "boolean") {
+      return { ok: false, message: "WhatsApp consent must be true or false." };
+    }
+    updates.whatsapp_notifications_enabled = input.whatsapp_notifications_enabled;
+  }
+
   if (Object.keys(updates).length === 0) {
-    return { ok: false, message: "Provide a name or phone number to update." };
+    return { ok: false, message: "Provide profile details to update." };
   }
 
   return { ok: true, updates };

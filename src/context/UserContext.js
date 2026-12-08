@@ -24,6 +24,7 @@ export function UserProvider({ children }) {
         firstName: nameParts[0] || "",
         lastName: nameParts.slice(1).join(" "),
         phone: details?.phone || "",
+        whatsapp_notifications_enabled: details?.whatsapp_notifications_enabled === true,
         role: details?.role || "customer",
       });
     } catch { setProfile(null); }

@@ -7,7 +7,7 @@ import { ok, fail } from "@/lib/utils/response";
 
 export const dynamic = "force-dynamic";
 
-const PROFILE_COLUMNS = "email, full_name, phone, role, created_at, updated_at";
+const PROFILE_COLUMNS = "email, full_name, phone, whatsapp_notifications_enabled, role, created_at, updated_at";
 
 export async function GET() {
   try {
