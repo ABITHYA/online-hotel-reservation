@@ -1,8 +1,10 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "@/context/UserContext";
+import AuthLayout from "@/components/auth/AuthLayout";
 
 // Messages for the ?error= and ?password_reset= values that the auth
 // callback, confirm and reset-password pages send here.
@@ -75,86 +77,50 @@ function LoginForm() {
     }
   }
 
-  return (
-    <main style={{ maxWidth: 400, margin: "70px auto", padding: 24 }}>
-      <h1>Customer Login</h1>
-      <p>Sign in to access your hotel booking dashboard.</p>
+  const input = "mt-2 h-12 w-full rounded-xl border border-border-muted bg-white px-3 text-sm font-normal text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
-      {notice && <p role="status" style={{ color: "#166534" }}>{notice}</p>}
+  return (
+    <AuthLayout
+      eyebrow="Welcome back"
+      title="Your next good stay is closer."
+      image="https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1000&h=1300&q=80"
+      imageAlt="Warmly lit hotel room opening onto a tropical garden"
+    >
+      <p className="text-xs font-semibold uppercase tracking-[.14em] text-primary">Your account</p>
+      <h2 className="mt-2 font-serif text-3xl text-on-surface">Sign in</h2>
+      <p className="mt-2 text-sm text-text-secondary">Sign in to see your bookings and saved stays.</p>
+
+      {notice && <p role="status" className="mt-5 rounded-xl bg-badge-green-subtle p-3 text-sm text-secondary">{notice}</p>}
       {linkError && !error && (
-        <p role="alert" style={{ color: "red" }}>{ERROR_MESSAGES[linkError] || LINK_ERROR}</p>
+        <p role="alert" className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-700">{ERROR_MESSAGES[linkError] || LINK_ERROR}</p>
       )}
 
-      <form onSubmit={handleLogin}>
-        <label>Email address</label>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          style={{
-            display: "block",
-            width: "100%",
-            padding: 12,
-            margin: "8px 0 18px",
-            backgroundColor: "#ffffff",
-            color: "#000000",
-            border: "1px solid #cccccc",
-            borderRadius: 6,
-          }}
-        />
-
-        <label>Password</label>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          style={{
-            display: "block",
-            width: "100%",
-            padding: 12,
-            margin: "8px 0 8px",
-            backgroundColor: "#ffffff",
-            color: "#000000",
-            border: "1px solid #cccccc",
-            borderRadius: 6,
-          }}
-        />
-
-        <div style={{ textAlign: "right", marginBottom: 18 }}>
-          <a
-            href="/forgot-password"
-            style={{ color: "#2563eb", textDecoration: "none" }}
-          >
-            Forgot Password?
-          </a>
+      <form onSubmit={handleLogin} className="mt-7 space-y-4">
+        <label className="block text-xs font-semibold text-on-surface">
+          Email address
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
+        </label>
+        <label className="block text-xs font-semibold text-on-surface">
+          Password
+          <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+        </label>
+        <div className="text-right">
+          <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">Forgot password?</Link>
         </div>
 
-        {error && <p style={{ color: "red" }}>{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
-        <button
-          type="submit"
-          disabled={loading}
-          style={{
-            padding: "12px 24px",
-            backgroundColor: "#2563eb",
-            color: "#ffffff",
-            border: "none",
-            borderRadius: 6,
-            cursor: "pointer",
-          }}
-        >
-          {loading ? "Signing in..." : "Login"}
+        <button type="submit" disabled={loading} className="min-h-12 w-full rounded-full bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60">
+          {loading ? "Signing in…" : "Sign in"}
         </button>
       </form>
 
-      <p style={{ marginTop: 18 }}>
+      <p className="mt-8 text-sm text-text-secondary">
         New to Staylane?{" "}
-        <a href="/auth/signup" style={{ color: "#2563eb", textDecoration: "none" }}>
+        <Link href={next === "/dashboard" ? "/auth/signup" : `/auth/signup?next=${encodeURIComponent(next)}`} className="font-semibold text-primary hover:underline">
           Create an account
-        </a>
+        </Link>
       </p>
-    </main>
+    </AuthLayout>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import ProfileCard from "@/components/profile/ProfileCard";
 
 function dateText(value) {
   if (!value) return "Date unavailable";
@@ -55,27 +57,90 @@ export default function MyEnquiriesSection() {
     };
   }, [load]);
 
+  const refreshButton = (
+    <button
+      type="button"
+      onClick={() => load()}
+      disabled={status === "loading"}
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border-muted px-4 text-sm font-semibold text-on-surface transition hover:border-primary hover:text-primary disabled:opacity-50"
+    >
+      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+      Refresh
+    </button>
+  );
+
   return (
-    <section id="my-enquiries" className="mt-6 rounded-3xl border border-border-muted/60 bg-surface-card p-5 shadow-sm sm:p-8">
-      <header className="border-b border-border-muted/50 pb-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Customer support</p>
-        <h2 className="mt-1 font-serif text-xl font-semibold text-on-surface">My enquiries</h2>
-        <p className="mt-1 text-sm text-text-secondary">Review your messages and replies from the Staylane team.</p>
-      </header>
-      <div className="mt-3 flex justify-end"><button type="button" onClick={() => load()} disabled={status === "loading"} className="rounded-lg border border-border-muted px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-sand disabled:opacity-50">Refresh enquiries</button></div>
-      {status === "loading" && <p role="status" className="mt-4 text-sm text-text-secondary">Loading your enquiries…</p>}
-      {status === "error" && <div role="alert" className="mt-4 text-sm text-red-700"><p>{error}</p><button type="button" onClick={load} className="mt-2 font-semibold underline">Try again</button></div>}
-      {status === "ready" && error && <p role="status" className="mt-3 text-sm text-amber-800">Your enquiries could not be refreshed. Try again shortly.</p>}
-      {status === "ready" && enquiries.length === 0 && <p className="mt-4 text-sm text-text-secondary">No enquiries are linked to your account yet. Sign in before submitting a new enquiry to see it here.</p>}
-      {status === "ready" && enquiries.length > 0 && <div className="mt-4 divide-y divide-border-muted/50">{enquiries.map((item) => (
-        <details key={item.id} className="py-4 first:pt-1 last:pb-0">
-          <summary className="cursor-pointer list-none"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-on-surface">{item.subject}</h3><p className="mt-1 text-xs text-text-secondary">Submitted {dateText(item.createdAt)}</p></div><span className="rounded-full bg-surface-sand px-3 py-1 text-xs font-semibold capitalize">{item.status.replaceAll("_", " ")}</span></div></summary>
-          <div className="mt-4 rounded-xl bg-surface-sand/50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Your message</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-on-surface">{item.message}</p></div>
-          <div className="mt-4 space-y-3">{item.responses.length === 0
-            ? <p className="text-sm text-text-secondary">The support team has not replied yet.</p>
-            : item.responses.map((reply) => <article key={reply.id} className="rounded-xl border border-border-muted/50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-semibold uppercase tracking-wide text-primary">Staylane response</h4><time className="text-xs text-text-secondary">{dateText(reply.createdAt)}</time></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-on-surface">{reply.message}</p></article>)}</div>
-        </details>
-      ))}</div>}
-    </section>
+    <ProfileCard
+      id="my-enquiries"
+      eyebrow="Customer support"
+      title="Support enquiries"
+      description="Your messages to the Staylane team and their replies."
+      action={refreshButton}
+    >
+      {status === "loading" && (
+        <div className="space-y-3" role="status" aria-label="Loading your enquiries">
+          {[0, 1].map((n) => <div key={n} className="h-16 animate-pulse rounded-2xl bg-surface-sand/70" />)}
+        </div>
+      )}
+      {status === "error" && (
+        <div role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
+          <p>{error}</p>
+          <button type="button" onClick={() => load()} className="mt-2 font-semibold underline">Try again</button>
+        </div>
+      )}
+      {status === "ready" && error && <p role="status" className="mb-4 rounded-xl bg-badge-amber-subtle px-4 py-3 text-sm text-amber-900">Your enquiries could not be refreshed. Try again shortly.</p>}
+      {status === "ready" && enquiries.length === 0 && (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border-muted bg-surface-sand/30 px-6 py-10 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-surface-card text-tertiary shadow-sm">
+            <span className="material-symbols-outlined text-[26px]" aria-hidden="true">support_agent</span>
+          </span>
+          <h3 className="font-serif text-lg font-semibold text-on-surface">No enquiries yet</h3>
+          <p className="max-w-sm text-sm leading-6 text-text-secondary">Questions about a stay or a booking? Messages you send while signed in will appear here with our replies.</p>
+          <Link href="/#contact" className="mt-2 inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white transition hover:bg-primary-hover">Contact Staylane</Link>
+        </div>
+      )}
+      {status === "ready" && enquiries.length > 0 && (
+        <ul className="space-y-3">
+          {enquiries.map((item) => (
+            <li key={item.id}>
+              <details className="group rounded-2xl border border-border-muted/70 bg-white transition open:shadow-[0_12px_28px_-22px_rgba(37,40,36,0.5)]">
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-4 p-5 [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-on-surface">{item.subject}</h3>
+                    <p className="mt-1 text-xs text-text-secondary">
+                      Sent {dateText(item.createdAt)}
+                      {item.responses.length > 0 && ` · ${item.responses.length} ${item.responses.length === 1 ? "reply" : "replies"}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize ${item.status === "resolved" ? "bg-badge-green-subtle text-secondary" : "bg-badge-amber-subtle text-amber-900"}`}>
+                      {item.status.replaceAll("_", " ")}
+                    </span>
+                    <span className="material-symbols-outlined text-[20px] text-text-secondary transition group-open:rotate-180" aria-hidden="true">expand_more</span>
+                  </div>
+                </summary>
+                <div className="space-y-3 border-t border-border-muted/60 p-5">
+                  <div className="rounded-xl bg-surface-sand/50 p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">Your message</p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-on-surface">{item.message}</p>
+                  </div>
+                  {item.responses.length === 0
+                    ? <p className="px-1 text-sm text-text-secondary">The support team hasn&apos;t replied yet.</p>
+                    : item.responses.map((reply) => (
+                      <article key={reply.id} className="rounded-xl border-l-4 border-primary bg-primary-subtle/50 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Staylane reply</h4>
+                          <time className="text-xs text-text-secondary">{dateText(reply.createdAt)}</time>
+                        </div>
+                        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-on-surface">{reply.message}</p>
+                      </article>
+                    ))}
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </ProfileCard>
   );
 }

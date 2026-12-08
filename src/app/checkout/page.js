@@ -65,7 +65,7 @@ function plural(count, singular, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
-function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
+function CheckoutForm({ profile }) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -121,35 +121,9 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
 
   const [specialRequestsOpen, setSpecialRequestsOpen] = useState(false);
   const [specialNotes, setSpecialNotes] = useState("");
-  const [whatsappCoord, setWhatsappCoord] = useState(profile?.whatsapp_notifications_enabled === true);
-  const [whatsappPreferenceSaving, setWhatsappPreferenceSaving] = useState(false);
-  const [whatsappPreferenceError, setWhatsappPreferenceError] = useState("");
-
-  async function updateWhatsAppPreference(event) {
-    const nextPreference = event.target.checked === true;
-    const previousPreference = whatsappCoord;
-    setWhatsappCoord(nextPreference);
-    setWhatsappPreferenceSaving(true);
-    setWhatsappPreferenceError("");
-    try {
-      const response = await fetch("/api/profile", {
-        method: "PATCH",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ whatsapp_notifications_enabled: nextPreference }),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || payload?.success !== true) {
-        throw new Error(payload?.error?.message || "Could not save the WhatsApp consent preference.");
-      }
-      await onWhatsAppPreferenceSaved?.();
-    } catch (error) {
-      setWhatsappCoord(previousPreference);
-      setWhatsappPreferenceError(error.message || "Could not save the WhatsApp consent preference.");
-    } finally {
-      setWhatsappPreferenceSaving(false);
-    }
-  }
+  // WhatsApp consent is managed only on the profile page; each booking records
+  // the customer's current profile preference.
+  const whatsappCoord = profile?.whatsapp_notifications_enabled === true;
 
   // Fetch actual hotel details
   useEffect(() => {
@@ -701,28 +675,6 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
             </div>
           </div>
 
-          {/* WhatsApp preference */}
-          <label className="flex items-center justify-between bg-surface-card p-4 rounded-xl border border-border-muted/50">
-            <div>
-              <p className="text-xs font-semibold text-on-surface">
-                WhatsApp coordination
-              </p>
-              <p className="text-[11px] text-text-secondary">
-                Save your consent preference for this booking. WhatsApp messages are not currently sent.
-              </p>
-            </div>
-
-            <input
-              type="checkbox"
-              checked={whatsappCoord}
-              onChange={updateWhatsAppPreference}
-              disabled={whatsappPreferenceSaving}
-              aria-describedby={whatsappPreferenceError ? "whatsapp-consent-error" : undefined}
-              className="accent-primary w-4 h-4"
-            />
-          </label>
-          {whatsappPreferenceError && <p id="whatsapp-consent-error" role="alert" className="text-xs text-error-700">{whatsappPreferenceError}</p>}
-
           {/* Primary guest per room: kept next to the payment button */}
           {prebookResult && Array.isArray(prebookResult.rooms) && (
             <div id="room-guests" className="bg-surface-card rounded-2xl p-5 md:p-6 shadow-sm border border-border-muted/50 flex flex-col gap-4 scroll-mt-24">
@@ -938,12 +890,12 @@ function CheckoutForm({ profile, onWhatsAppPreferenceSaved }) {
 }
 
 function CheckoutContent() {
-  const { profile, reloadProfile } = useUser();
+  const { profile } = useUser();
   // Re-prefill guest details when the signed-in account changes. These are the
   // fields UserContext provides.
-  const profileKey = [profile?.email, profile?.fullName, profile?.phone].join(":");
+  const profileKey = [profile?.email, profile?.fullName, profile?.phone, profile?.whatsapp_notifications_enabled].join(":");
 
-  return <CheckoutForm key={profileKey} profile={profile} onWhatsAppPreferenceSaved={reloadProfile} />;
+  return <CheckoutForm key={profileKey} profile={profile} />;
 }
 
 export default function CheckoutPage() {

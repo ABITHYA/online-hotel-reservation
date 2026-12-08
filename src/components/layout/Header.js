@@ -37,6 +37,10 @@ export default function Header() {
       setMenuOpen(false);
       router.push("/");
     } catch {
+      // Stay signed in; the button can be pressed again
+    } finally {
+      // The header stays mounted across pages, so always clear this; otherwise
+      // the next sign-in shows a disabled "Signing out…" button.
       setSigningOut(false);
     }
   }

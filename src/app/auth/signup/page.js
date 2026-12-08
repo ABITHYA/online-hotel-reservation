@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import AuthLayout from "@/components/auth/AuthLayout";
 import { useRouter } from "next/navigation";
 import { CHECK_EMAIL_MESSAGE, getSignupUiOutcome } from "@/lib/services/auth/signup-result.mjs";
 import { resolvePostAuthDestination } from "@/app/auth/recovery-flow.mjs";
@@ -56,8 +57,13 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center p-4 min-h-[85vh]">
-      <div className="w-full max-w-md bg-surface-card rounded-3xl p-6 sm:p-8 shadow-xl border border-border-muted/60 relative">
+    <AuthLayout
+      eyebrow="Staylane"
+      title="Make room for the journeys ahead."
+      text="Save stays and keep your travel details together."
+      image="https://images.unsplash.com/photo-1445019980597-93fa8acb246c?auto=format&fit=crop&w=1000&h=1300&q=80"
+      imageAlt="Rooftop terrace with folded towels overlooking mountains at sunrise"
+    >
         {step === "signup" ? (
           <div className="flex flex-col gap-6">
             <div className="text-center">
@@ -194,7 +200,6 @@ export default function SignUpPage() {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </AuthLayout>
   );
 }
