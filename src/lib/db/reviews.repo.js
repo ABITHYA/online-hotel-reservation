@@ -55,6 +55,18 @@ export async function listPendingReviews() {
   return Array.isArray(data) ? data : [];
 }
 
+export async function listAdminReviews({ status, offset, limit }) {
+  let query = getSupabaseAdmin()
+    .from("reviews")
+    .select(ADMIN_COLUMNS, { count: "exact" })
+    .order("created_at", { ascending: status !== "published" })
+    .range(offset, offset + limit - 1);
+  if (status && status !== "all") query = query.eq("status", status);
+  const { data, count, error } = await query;
+  if (error) throw dbError(error, "Could not load admin reviews");
+  return { rows: data ?? [], total: count ?? 0 };
+}
+
 export async function moderatePendingReview(reviewId, status) {
   const { data, error } = await getSupabaseAdmin()
     .from("reviews")

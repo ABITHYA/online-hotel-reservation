@@ -3,6 +3,7 @@ export const ADMIN_BOOKING_STATUSES = Object.freeze([
   "payment_verified",
   "confirming",
   "confirmed",
+  "completed",
   "failed",
   "needs_review",
   "cancelled",
@@ -37,6 +38,7 @@ function relatedOne(value) {
 
 export function mapAdminUser(row) {
   return {
+    id: text(row?.id),
     fullName: text(row?.full_name, "Name unavailable"),
     email: text(row?.email, "Email unavailable"),
     role: text(row?.role, "customer"),
@@ -54,6 +56,9 @@ export function mapAdminBooking(row) {
     reference: text(row?.reference, "Reference unavailable"),
     hotelName: text(hotel?.name, "Hotel details unavailable"),
     customerName: text(customer?.full_name, "Customer name unavailable"),
+    roomName: text(row?.room_name, "Room details unavailable"),
+    amount: Number.isFinite(Number(row?.amount)) ? Number(row.amount) : null,
+    currency: text(row?.currency)?.trim().toUpperCase() ?? null,
     checkIn: text(row?.check_in),
     checkOut: text(row?.check_out),
     adults,
@@ -62,6 +67,40 @@ export function mapAdminBooking(row) {
     bookingStatus: text(row?.status, "unknown"),
     paymentStatus: text(row?.payment_status, "unknown"),
     createdAt: text(row?.created_at),
+  };
+}
+
+export function mapAdminBookingDetail(row) {
+  const hotel = relatedOne(row?.hotel);
+  const customer = relatedOne(row?.customer);
+  return {
+    id: text(row?.id),
+    reference: text(row?.reference, "Reference unavailable"),
+    bookingStatus: text(row?.status, "unknown"),
+    paymentStatus: text(row?.payment_status, "unknown"),
+    checkIn: text(row?.check_in),
+    checkOut: text(row?.check_out),
+    adults: Number.isInteger(Number(row?.adults)) ? Number(row.adults) : 0,
+    children: Array.isArray(row?.children_ages) ? row.children_ages.length : 0,
+    rooms: Number.isInteger(Number(row?.rooms_count)) ? Number(row.rooms_count) : 0,
+    roomName: text(row?.room_name, "Room details unavailable"),
+    amount: Number.isFinite(Number(row?.amount)) ? Number(row.amount) : null,
+    currency: text(row?.currency)?.trim().toUpperCase() ?? null,
+    createdAt: text(row?.created_at),
+    updatedAt: text(row?.updated_at),
+    supplierConfirmed: String(row?.supplier_status ?? "").toUpperCase() === "CONFIRMED" && Boolean(row?.supplier_booking_id),
+    hotel: {
+      id: text(hotel?.id),
+      name: text(hotel?.name, "Hotel details unavailable"),
+      city: text(hotel?.city),
+      country: text(hotel?.country),
+    },
+    customer: {
+      id: text(customer?.id),
+      fullName: text(customer?.full_name, "Name unavailable"),
+      email: text(customer?.email),
+      phone: text(customer?.phone),
+    },
   };
 }
 

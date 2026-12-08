@@ -141,6 +141,7 @@ export default function CustomerDashboardPage() {
         </div>
         <div className="flex flex-wrap gap-3">
           <Link href="/hotels" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover">Explore stays</Link>
+          <Link href="/support" className="rounded-lg border border-border-muted bg-surface-card px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-sand">Help & refunds</Link>
           <Link href="/profile" className="rounded-lg border border-border-muted bg-surface-card px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-sand">Manage profile</Link>
         </div>
       </header>

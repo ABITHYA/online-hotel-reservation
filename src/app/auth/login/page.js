@@ -129,13 +129,13 @@ function LoginForm() {
             disabled={isSubmitting}
             className="w-full h-12 bg-primary hover:bg-primary-hover active:scale-[0.99] disabled:opacity-60 text-white font-semibold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
-            {isSubmitting ? "Signing in…" : "Sign in"}
+            {isSubmitting ? "Logging in…" : "Log in"}
           </button>
         </form>
 
         <p className="text-center text-xs text-text-secondary">
           New to Staylane?{" "}
-          <Link href={signupHref} className="text-primary font-semibold hover:underline">Create an account</Link>
+          <Link href={signupHref} className="text-primary font-semibold hover:underline">Sign up</Link>
         </p>
       </div>
     </div>
