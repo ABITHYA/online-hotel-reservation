@@ -1,5 +1,7 @@
 export const PLACE_ID_RE = /^[\w-]{5,300}$/;
-export const DESTINATION_PLACE_TYPE_QUERY = "locality";
+// States and districts are included so region-level destinations (Goa, Kerala,
+// Bali) are suggested; "locality" alone drops them in favour of same-named towns.
+export const DESTINATION_PLACE_TYPE_QUERY = "locality,administrative_area_level_1,administrative_area_level_2";
 
 const DESTINATION_TYPES = new Set([
   "locality",

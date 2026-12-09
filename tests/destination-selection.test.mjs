@@ -10,8 +10,23 @@ import {
   readDestinationResponse,
 } from "../src/lib/search/destinationSelection.mjs";
 
-test("LiteAPI destination lookup uses the supported locality filter", () => {
-  assert.equal(DESTINATION_PLACE_TYPE_QUERY, "locality");
+test("LiteAPI destination lookup includes cities and state/district regions", () => {
+  assert.deepEqual(DESTINATION_PLACE_TYPE_QUERY.split(","), [
+    "locality",
+    "administrative_area_level_1",
+    "administrative_area_level_2",
+  ]);
+});
+
+test("state-level destinations such as Goa, India are kept as suggestions", () => {
+  const [goa] = mapDestinationSuggestions([{
+    placeId: "liteapi_goa_state_01",
+    displayName: { text: "Goa" },
+    formattedAddress: "India",
+    types: ["administrative_area_level_1", "geocode", "political"],
+  }]);
+  assert.equal(goa?.name, "Goa");
+  assert.equal(goa?.address, "India");
 });
 
 const destinations = [
