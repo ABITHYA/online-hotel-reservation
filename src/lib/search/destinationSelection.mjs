@@ -59,13 +59,18 @@ export function normalizeDestinationName(value) {
   return String(value || "").trim().toLocaleLowerCase().replace(/,\s*india$/i, "");
 }
 
+const isInIndia = (item) => /(^|,\s*)india$/i.test(String(item?.address || item?.name || "").trim());
+
 export function findMatchingDestination(suggestions, query) {
   if (!Array.isArray(suggestions) || !query) return null;
-  return suggestions.find((item) =>
+  const matches = suggestions.filter((item) =>
     normalizeDestinationName(item?.name) === normalizeDestinationName(query) &&
     typeof item?.placeId === "string" &&
     PLACE_ID_RE.test(item.placeId)
-  ) || null;
+  );
+  // Explore cards name Indian destinations, so prefer the Indian place over
+  // same-named towns abroad (e.g. Delhi, NY is often listed first).
+  return matches.find(isInIndia) || matches[0] || null;
 }
 
 export function hasValidDestinationSelection(place, inputValue) {

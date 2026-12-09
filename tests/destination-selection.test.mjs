@@ -42,6 +42,15 @@ test("resolves Explore destinations only from supplier suggestions", () => {
   assert.equal(findMatchingDestination([{ name: "Kochi, India", placeId: "test_place_kochi_001" }], "Kerala"), null);
 });
 
+test("prefers the Indian place over same-named towns abroad", () => {
+  const delhi = [
+    { placeId: "test_place_delhi_ny", name: "Delhi", address: "NY, USA" },
+    { placeId: "test_place_delhi_in", name: "Delhi", address: "India" },
+  ];
+  assert.equal(findMatchingDestination(delhi, "Delhi")?.placeId, "test_place_delhi_in");
+  assert.equal(findMatchingDestination([delhi[0]], "Delhi")?.placeId, "test_place_delhi_ny");
+});
+
 test("requires a selected supplier object synchronized with the input", () => {
   const selected = destinations[0];
   assert.equal(hasValidDestinationSelection(selected, "Kerala, India"), true);

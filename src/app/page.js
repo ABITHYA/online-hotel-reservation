@@ -16,7 +16,7 @@ const destinations = [
   ["Amritsar", "Warm hospitality, celebrated food, and living traditions.", "photo-1517427677506-ade074eb1432"],
   ["Chandigarh", "Garden city calm, considered architecture, and easy weekends.", "photo-1614687345016-9183348d8f35"],
   ["Srinagar", "Shikara rides, mountain reflections, and gardens in bloom.", "photo-1595815771614-ade9d652a65d"],
-  ["Rishikesh", "River views, foothill walks, and a restorative pace.", "photo-1581793745862-99fde7fa73d2"],
+  ["Rishikesh", "River views, foothill walks, and a restorative pace.", "photo-1720819029162-8500607ae232"],
 ];
 
 const collections = [

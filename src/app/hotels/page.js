@@ -5,6 +5,7 @@ import Link from "next/link";
 import HotelCard from "@/components/hotels/HotelCard";
 import FilterDrawer from "@/components/hotels/FilterDrawer";
 import Footer from "@/components/layout/Footer";
+import { findMatchingDestination } from "@/lib/search/destinationSelection.mjs";
 
 function localDateAfter(days) {
   const date = new Date();
@@ -71,8 +72,7 @@ export default function HotelsSearchPage() {
           const response = await fetch(`/api/hotels/destinations?q=${encodeURIComponent(requestedName)}`, { signal: controller.signal });
           const json = await response.json();
           if (!response.ok || !json.success) throw new Error(json.error?.message || "Destination lookup failed.");
-          const normalized = requestedName.toLocaleLowerCase().replace(/,\s*india$/i, "").trim();
-          const exact = (json.data?.destinations || []).find((item) => item.name?.toLocaleLowerCase() === normalized);
+          const exact = findMatchingDestination(json.data?.destinations, requestedName);
           if (!exact?.placeId) throw new Error(`We couldn’t find an exact match for ${requestedName}. Search for the city and choose a suggestion.`);
           placeId = exact.placeId;
         } catch (lookupError) {
