@@ -47,13 +47,12 @@ export async function liteapiRequest({
   path,
   query,
   body,
-  service = "search", // "book" uses LITEAPI_BOOK_BASE_URL, if the docs say booking has its own host
+  service = "search", // "book" sends the call to the booking host (prebook, book)
   timeoutMs = DEFAULT_TIMEOUT_MS,
   diagnostics = false,
 }) {
   const cfg = getLiteapiConfig();
   const base = service === "book" ? cfg.bookBaseUrl : cfg.baseUrl;
-  if (!base) throw new AppError("CONFIG_MISSING", "Hotel supplier is not configured", 500);
 
   const url = buildUrl(base, path, query);
   const diagnosticRequest = diagnostics ? makeLiteapiDiagnosticRequest(url, cfg.apiKey) : null;

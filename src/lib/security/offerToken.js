@@ -12,7 +12,7 @@ export const VALIDATED_TTL_SECONDS = 5 * 60;
 function getSecret() {
   const secret = process.env.OFFER_TOKEN_SECRET;
   if (!secret || secret.length < 32) {
-    throw new AppError("CONFIG_MISSING", "Server configuration is incomplete", 500);
+    throw new AppError("CONFIG_MISSING", "OFFER_TOKEN_SECRET is not set or is shorter than 32 characters", 500);
   }
   return secret;
 }

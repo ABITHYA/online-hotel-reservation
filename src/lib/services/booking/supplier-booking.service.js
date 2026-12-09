@@ -152,7 +152,7 @@ export async function createSupplierBooking({ user, bookingId }) {
   } catch {
     return moveToReview("payment_verified", "Supplier configuration is unavailable after payment", "Supplier configuration unavailable");
   }
-  if (config.mode !== "sandbox" || !config.bookBaseUrl) {
+  if (config.mode !== "sandbox") {
     return moveToReview("payment_verified", "Supplier booking is not available in this environment", "Supplier booking configuration is unavailable");
   }
 

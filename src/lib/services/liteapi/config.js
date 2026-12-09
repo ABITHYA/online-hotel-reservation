@@ -2,6 +2,9 @@ import "server-only";
 import { AppError } from "@/lib/utils/errors";
 
 const DEFAULT_BASE_URL = "https://api.liteapi.travel/v3.0";
+// Prebook and book calls go to LiteAPI's separate booking host. Defaulted like
+// the search host, so an environment without LITEAPI_BOOK_BASE_URL can still book.
+const DEFAULT_BOOK_BASE_URL = "https://book.liteapi.travel/v3.0";
 
 function cleanBase(value, name) {
   if (!value) return null;
@@ -23,7 +26,7 @@ export function getLiteapiConfig() {
   const mode = (process.env.LITEAPI_MODE || "sandbox").trim().toLowerCase();
 
   if (!apiKey) {
-    throw new AppError("CONFIG_MISSING", "Hotel supplier is not configured", 500);
+    throw new AppError("CONFIG_MISSING", "LITEAPI_API_KEY is not set", 500);
   }
   if (mode !== "sandbox" && mode !== "production") {
     throw new AppError("CONFIG_INVALID", "LITEAPI_MODE must be sandbox or production", 500);
@@ -44,6 +47,6 @@ export function getLiteapiConfig() {
     apiKey,
     mode,
     baseUrl: cleanBase(process.env.LITEAPI_BASE_URL, "LITEAPI_BASE_URL") ?? DEFAULT_BASE_URL,
-    bookBaseUrl: cleanBase(process.env.LITEAPI_BOOK_BASE_URL, "LITEAPI_BOOK_BASE_URL"),
+    bookBaseUrl: cleanBase(process.env.LITEAPI_BOOK_BASE_URL, "LITEAPI_BOOK_BASE_URL") ?? DEFAULT_BOOK_BASE_URL,
   };
 }

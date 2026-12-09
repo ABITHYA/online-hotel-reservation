@@ -28,10 +28,10 @@ function publicRefund(refund) {
 function providerCredentials() {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-  if (!keyId || !keySecret) throw new AppError("CONFIG_MISSING", "Refund service is not configured", 500);
+  if (!keyId || !keySecret) throw new AppError("CONFIG_MISSING", "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must both be set", 500);
   const isNonProduction = process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
   if (isNonProduction && !keyId.startsWith("rzp_test_")) {
-    throw new AppError("CONFIG_INVALID", "Refund service is not configured for test mode", 500);
+    throw new AppError("CONFIG_INVALID", "RAZORPAY_KEY_ID must be a test key (rzp_test_) outside production", 500);
   }
   return { keyId, keySecret };
 }

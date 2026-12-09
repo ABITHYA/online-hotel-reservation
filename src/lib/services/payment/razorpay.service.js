@@ -34,7 +34,7 @@ function getRazorpay() {
   if (!keyId || !keySecret) {
     throw new AppError(
       "CONFIG_MISSING",
-      "Payment service is not configured",
+      "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must both be set",
       500
     );
   }
@@ -45,7 +45,7 @@ function getRazorpay() {
   ) {
     throw new AppError(
       "CONFIG_INVALID",
-      "Invalid Razorpay test configuration",
+      "RAZORPAY_KEY_ID must be a test key (rzp_test_) outside production",
       500
     );
   }
@@ -643,7 +643,7 @@ export async function verifyPayment({
   if (!keySecret) {
     throw new AppError(
       "CONFIG_MISSING",
-      "Payment configuration is incomplete",
+      "RAZORPAY_KEY_SECRET is not set",
       500
     );
   }

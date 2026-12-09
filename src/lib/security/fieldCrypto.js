@@ -14,7 +14,7 @@ function masterKey() {
   if (!key || key.length !== 32) {
     throw new AppError(
       "CONFIG_MISSING",
-      "Server configuration is incomplete",
+      "FIELD_ENCRYPTION_KEY is not set or is not 32 bytes of base64",
       500
     );
   }

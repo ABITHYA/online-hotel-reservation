@@ -20,8 +20,15 @@ export function mapAuthError(error) {
     case "signup_disabled":
       return new AppError("SIGNUP_DISABLED", "Sign-ups are currently disabled", 403);
     case "over_request_rate_limit":
-    case "over_email_send_rate_limit":
       return new AppError("RATE_LIMITED", "Too many attempts. Please try again later", 429);
+    // The project's hourly cap on auth emails (confirmation, reset) was reached.
+    case "over_email_send_rate_limit":
+      console.error("[auth] email send rate limit reached", status);
+      return new AppError("EMAIL_RATE_LIMITED", "We couldn't send your confirmation email because too many emails were sent recently. Please try again in about an hour.", 429);
+    // Supabase's built-in email sender only delivers to the project team's own addresses.
+    case "email_address_not_authorized":
+      console.error("[auth] email address not authorized by the email provider", status);
+      return new AppError("EMAIL_NOT_DELIVERABLE", "We can't send a confirmation email to this address right now. Please try again later or contact support.", 400);
   }
 
   // Log only the code and status, never the message (may contain the email)

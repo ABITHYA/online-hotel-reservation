@@ -32,7 +32,7 @@ export async function POST(request) {
     if (!secret) {
       throw new AppError(
         "CONFIG_MISSING",
-        "Webhook configuration is incomplete",
+        "RAZORPAY_WEBHOOK_SECRET is not set",
         500
       );
     }
