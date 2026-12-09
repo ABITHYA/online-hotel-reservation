@@ -159,6 +159,30 @@ export async function validatePaymentOrderForCheckout({
   return data === true;
 }
 
+// Returns a creating claim to "rejected" so the next attempt may create the
+// order. Only for a definitive outcome where an exact-receipt lookup completed
+// and found no provider order; the RPC re-checks the lease and payment rows.
+export async function releasePaymentOrderClaimAfterRejection({
+  bookingId,
+  leaseToken,
+  receipt,
+  reason,
+}) {
+  const { data, error } = await getSupabaseAdmin().rpc(
+    "release_payment_order_claim_after_rejection",
+    {
+      p_booking_id: bookingId,
+      p_lease_token: leaseToken,
+      p_lookup_receipt: receipt,
+      p_lookup_completed: true,
+      p_provider_order_count: 0,
+      p_reason: reason,
+    }
+  );
+  if (error) throw fail(error, "Could not release payment order claim");
+  return rpcRow(data, "Could not release payment order claim");
+}
+
 export async function markPaymentOrderClaimNeedsReview({
   bookingId,
   leaseToken,

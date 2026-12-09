@@ -10,6 +10,11 @@ import {
   getBookingByReferenceForUser,
 } from "@/lib/db/bookings.repo";
 import { createSupplierBooking } from "@/lib/services/booking/supplier-booking.service";
+import {
+  describeProviderError,
+  isDefinitiveRejection,
+  mayReleaseFailedOrderClaim,
+} from "@/lib/services/payment/payment-order-outcome.mjs";
 
 import {
   claimPaymentOrder,
@@ -18,6 +23,7 @@ import {
   finalizePaymentOrderClaim,
   validatePaymentOrderForCheckout,
   markPaymentOrderClaimNeedsReview,
+  releasePaymentOrderClaimAfterRejection,
   getPaidPaymentForBooking,
   getPaymentByOrderId,
   confirmBookingPayment,
@@ -84,6 +90,44 @@ function toPaise(amount) {
   }
 
   return paise;
+}
+
+// Shown when a payment order is held for manual reconciliation. Retrying could
+// risk a second charge, so the guest is pointed to support instead.
+const REVIEW_REQUIRED_MESSAGE =
+  "Payment for this booking is on hold while we check it. Please contact support with your booking reference before trying again.";
+
+// Confirms Razorpay accepts these credentials before the booking's order claim
+// is taken. Nothing is created here, so a failure leaves the booking payable.
+async function assertRazorpayReachable(razorpay, receipt) {
+  try {
+    await razorpay.orders.all({ receipt, count: 1 });
+  } catch (error) {
+    console.error("[razorpay:create-order] Razorpay check failed:", describeProviderError(error));
+    throw new AppError(
+      "PAYMENT_PROVIDER_UNAVAILABLE",
+      "We couldn't reach the payment service. Please try again in a moment.",
+      503
+    );
+  }
+}
+
+// Releases the claim for a retry, but only when a complete lookup by the exact
+// receipt proves Razorpay holds no order for it. Returns false otherwise.
+async function releaseClaimIfNoProviderOrder({ razorpay, booking, leaseToken, reason }) {
+  try {
+    const orders = await findOrdersByReceipt(razorpay, booking.reference);
+    if (orders.length !== 0) return false;
+    await releasePaymentOrderClaimAfterRejection({
+      bookingId: booking.id,
+      leaseToken,
+      receipt: booking.reference,
+      reason,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const PAYMENT_ORDER_LEASE_SECONDS = 300;
@@ -226,7 +270,7 @@ async function validateReadyOrderForCheckout({
   ) {
     throw new AppError(
       "PAYMENT_ORDER_REVIEW_REQUIRED",
-      "This payment order requires review before checkout",
+      REVIEW_REQUIRED_MESSAGE,
       409
     );
   }
@@ -263,7 +307,7 @@ async function validateReadyOrderForCheckout({
     });
     throw new AppError(
       "PAYMENT_ORDER_REVIEW_REQUIRED",
-      "This payment order requires review before checkout",
+      REVIEW_REQUIRED_MESSAGE,
       409
     );
   }
@@ -326,7 +370,7 @@ async function finalizeProviderOrder({
   ) {
     throw new AppError(
       "PAYMENT_ORDER_REVIEW_REQUIRED",
-      "This payment order requires review before checkout",
+      REVIEW_REQUIRED_MESSAGE,
       409
     );
   }
@@ -400,6 +444,9 @@ export async function createPaymentOrder({ user, reference }) {
 
   const amountPaise = toPaise(booking.amount);
   const razorpay = getRazorpay();
+  // Bad credentials or an outage must fail here, before the claim exists,
+  // instead of leaving the booking held for review.
+  await assertRazorpayReachable(razorpay, booking.reference);
   const leaseToken = crypto.randomUUID();
   const claim = await claimPaymentOrder({
     bookingId: booking.id,
@@ -424,7 +471,7 @@ export async function createPaymentOrder({ user, reference }) {
       if (current.claim_status === "needs_review") {
         throw new AppError(
           "PAYMENT_ORDER_REVIEW_REQUIRED",
-          "This payment order requires review before checkout",
+          REVIEW_REQUIRED_MESSAGE,
           409
         );
       }
@@ -438,7 +485,7 @@ export async function createPaymentOrder({ user, reference }) {
     if (claim.claim_status === "needs_review") {
       throw new AppError(
         "PAYMENT_ORDER_REVIEW_REQUIRED",
-        "This payment order requires review before checkout",
+        REVIEW_REQUIRED_MESSAGE,
         409
       );
     }
@@ -478,6 +525,11 @@ export async function createPaymentOrder({ user, reference }) {
   const lease = startPaymentOrderLeaseRenewal(booking.id, leaseToken);
   let providerOrderId = null;
   let createdNewOrder = false;
+  // Whether a create request was sent, and whether Razorpay refused it outright.
+  // Together they decide if a failure can be released for a retry.
+  let createSent = false;
+  let createRefused = false;
+  let failureDetail = null;
 
   try {
     assertLeaseHealthy(lease);
@@ -485,9 +537,10 @@ export async function createPaymentOrder({ user, reference }) {
     assertLeaseHealthy(lease);
 
     if (matchingOrders.length > 1) {
+      failureDetail = `${matchingOrders.length} Razorpay orders share this receipt`;
       throw new AppError(
         "PAYMENT_ORDER_REVIEW_REQUIRED",
-        "Multiple payment orders require manual review",
+        REVIEW_REQUIRED_MESSAGE,
         409
       );
     }
@@ -496,6 +549,7 @@ export async function createPaymentOrder({ user, reference }) {
     if (!providerOrder) {
       assertLeaseHealthy(lease);
       try {
+        createSent = true;
         providerOrder = await razorpay.orders.create({
           amount: amountPaise,
           currency: "INR",
@@ -506,15 +560,17 @@ export async function createPaymentOrder({ user, reference }) {
           },
         });
         createdNewOrder = true;
-      } catch {
+      } catch (createError) {
+        createRefused = isDefinitiveRejection(createError);
+        failureDetail = `Order create failed: ${describeProviderError(createError)}`;
         // The provider may have created the order even if its response was lost.
         // Lookup can recover a single exact order; zero or uncertainty never
-        // authorizes another create request.
+        // authorizes another create request here.
         matchingOrders = await findOrdersByReceipt(razorpay, booking.reference);
         if (matchingOrders.length !== 1) {
           throw new AppError(
             "PAYMENT_ORDER_UNCERTAIN",
-            "The payment order outcome is uncertain and requires review",
+            REVIEW_REQUIRED_MESSAGE,
             502
           );
         }
@@ -552,18 +608,35 @@ export async function createPaymentOrder({ user, reference }) {
     });
     return { ...checkout, reused: !createdNewOrder };
   } catch (error) {
+    const detail = failureDetail || describeProviderError(error);
+    console.error("[razorpay:create-order] payment order not prepared:", detail);
+
+    // No order can exist if no create was sent, or if Razorpay refused it
+    // outright. After a full receipt lookup confirms that, the claim is
+    // released so the guest can simply try again.
+    const released =
+      mayReleaseFailedOrderClaim({ createSent, createRefused }) &&
+      (await releaseClaimIfNoProviderOrder({ razorpay, booking, leaseToken, reason: detail }));
+    if (released) {
+      throw new AppError(
+        "PAYMENT_ORDER_FAILED",
+        "We couldn't start the payment. Please try again.",
+        502
+      );
+    }
+
+    // Anything else may have left an order at Razorpay: hold it for review.
     await markClaimNeedsReviewSafely({
       bookingId: booking.id,
       leaseToken,
       orderId: providerOrderId,
-      reason: "Payment order outcome requires reconciliation",
+      reason: `Payment order outcome requires reconciliation: ${detail}`,
     });
 
     if (error instanceof AppError) throw error;
-    console.error("[razorpay:create-order] payment order outcome is uncertain");
     throw new AppError(
       "PAYMENT_ORDER_UNCERTAIN",
-      "The payment order outcome is uncertain and requires review",
+      REVIEW_REQUIRED_MESSAGE,
       502
     );
   } finally {
